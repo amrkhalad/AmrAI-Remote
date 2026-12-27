@@ -307,9 +307,10 @@
       <div class="evo-btns">
         <button id="evoStartBtn" onclick="startEvolutionRoom()">▶ تشغيل التطوير</button>
         <button class="danger hidden" id="evoStopBtn" onclick="stopEvolutionRoom()">⏸ إيقاف التطوير</button>
-        <button class="sec" onclick="stepEvolutionRoom()">⏭ جولة واحدة الآن</button>
-        <button class="sec" onclick="clearEvolutionRoom()">🧹 تنظيف</button>
+        <button class="sec" id="evoStepBtn" onclick="stepEvolutionRoom()">⏭ جولة واحدة الآن</button>
+        <button class="sec" id="evoClearBtn" onclick="clearEvolutionRoom()">🧹 تنظيف</button>
       </div>
+      <div class="note-msg" id="evoStatusMsg" style="margin-top:2px;font-size:12px"></div>
     </div>
     <div class="wa-messages" id="evoFeed"></div>
   </section>
@@ -469,15 +470,42 @@ function switchTab(tab){
   if (!isMain) pollEvolutionRoom();
 }
 
+let evoBusyPollTimer = null;
+
+function setEvoStatus(txt, isErr){
+  const el = document.getElementById("evoStatusMsg");
+  if (!el) return;
+  el.textContent = txt || "";
+  el.style.color = isErr ? "#fda4af" : "#6ee7b7";
+}
+
+function fetchT(url, opts, timeoutMs){
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), timeoutMs || 10000);
+  return fetch(url, Object.assign({}, opts || {}, {signal: ctrl.signal})).finally(() => clearTimeout(tid));
+}
+
 function renderEvolutionRoom(d){
   if (!d) return;
   const running = Boolean(d.running);
-  document.getElementById("evoLiveDot").classList.toggle("hidden", !running);
+  const busy = Boolean(d.busy);
+  document.getElementById("evoLiveDot").classList.toggle("hidden", !(running || busy));
   document.getElementById("evoStartBtn").classList.toggle("hidden", running);
   document.getElementById("evoStopBtn").classList.toggle("hidden", !running);
+  const stepBtn = document.getElementById("evoStepBtn");
+  if (stepBtn) stepBtn.disabled = busy;
   const agents = (d.agents && d.agents.length) ? d.agents.join(" • ") : "المحلّل المحلي (أضف API أو أكتر من ⚙️)";
   document.getElementById("evoAgentsLbl").textContent = "🤖 " + agents;
   document.getElementById("evoStatsLbl").textContent = `جولات: ${d.round_num||0} • ترقيات محلية: ${d.upgrades_applied||0}`;
+  if (busy){
+    setEvoStatus("⚡ الإيجنتس بيتكلموا مع بعض دلوقتي ويطوّروا AmrAI…", false);
+  } else if (running){
+    setEvoStatus("🧬 شات التطوير شغّال تلقائيًا بين الإيجنتس…", false);
+  } else if (d.last_error){
+    setEvoStatus("⚠️ " + d.last_error, true);
+  } else if (d.round_num > 0){
+    setEvoStatus(`✅ جاهز — تم إكمال ${d.round_num} جولة وتطبيق ${d.upgrades_applied||0} ترقية في الذكاء المحلي.`, false);
+  }
   const topicEl = document.getElementById("evoTopicInput");
   if (!topicEl.value && d.topic) topicEl.value = d.topic;
 
@@ -502,48 +530,82 @@ function renderEvolutionRoom(d){
   feed.scrollTop = feed.scrollHeight;
 }
 
+function scheduleEvoBurstPoll(){
+  clearInterval(evoBusyPollTimer);
+  let ticks = 0;
+  evoBusyPollTimer = setInterval(async () => {
+    ticks++;
+    await pollEvolutionRoom();
+    if (ticks >= 25) clearInterval(evoBusyPollTimer);
+  }, 1100);
+}
+
 async function pollEvolutionRoom(){
   if (!SESSION_TOKEN) return;
   try{
-    const r = await fetch(apiUrl("/api/evolution/state"), {headers: hdrs(), cache:"no-store"});
+    const r = await fetchT(apiUrl("/api/evolution/state"), {headers: hdrs(), cache:"no-store"}, 7000);
     if (r.ok) renderEvolutionRoom(await r.json());
   }catch(e){}
 }
 
 async function startEvolutionRoom(){
+  if (!SESSION_TOKEN){ setEvoStatus("⚠️ اربط الهاتف بالجهاز أولًا من ⚙️ الإعدادات.", true); openSettings(); return; }
   const topic = document.getElementById("evoTopicInput").value.trim();
+  setEvoStatus("⏳ جاري تشغيل شات التطوير بين الإيجنتس…", false);
   try{
-    const r = await fetch(apiUrl("/api/evolution/start"), {
+    const r = await fetchT(apiUrl("/api/evolution/start"), {
       method:"POST", headers: hdrs({"Content-Type":"application/json"}),
       body: JSON.stringify({topic, max_rounds: 6, interval_s: 12})
-    });
-    if (r.ok) renderEvolutionRoom(await r.json());
-  }catch(e){}
+    }, 12000);
+    if (r.status === 403){ setEvoStatus("⚠️ الجلسة منتهية — أعد إدخال الرمز الثابت من ⚙️", true); openSettings(); return; }
+    const d = await r.json();
+    if (r.ok){ renderEvolutionRoom(d); scheduleEvoBurstPoll(); }
+    else setEvoStatus("❌ " + (d.error || "تعذّر تشغيل التطوير"), true);
+  }catch(e){
+    setEvoStatus("❌ تعذّر الوصول للجهاز الآن — تأكد إن الكمبيوتر متصل وحدّث الرابط من ⚙️", true);
+    await autoDiscoverEndpoint(false);
+  }
 }
 
 async function stopEvolutionRoom(){
+  setEvoStatus("⏳ جاري إيقاف شات التطوير…", false);
   try{
-    const r = await fetch(apiUrl("/api/evolution/stop"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"});
-    if (r.ok) renderEvolutionRoom(await r.json());
-  }catch(e){}
+    const r = await fetchT(apiUrl("/api/evolution/stop"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"}, 10000);
+    if (r.ok){ clearInterval(evoBusyPollTimer); renderEvolutionRoom(await r.json()); setEvoStatus("⏸ تم إيقاف شات التطوير.", false); }
+  }catch(e){
+    setEvoStatus("❌ تعذّر الإيقاف — تحقق من الاتصال بالجهاز.", true);
+  }
 }
 
 async function stepEvolutionRoom(){
+  if (!SESSION_TOKEN){ setEvoStatus("⚠️ اربط الهاتف بالجهاز أولًا من ⚙️ الإعدادات.", true); openSettings(); return; }
   const topic = document.getElementById("evoTopicInput").value.trim();
+  setEvoStatus("⏳ جاري بدء جولة تطوير فورية بين الإيجنتس…", false);
   try{
-    const r = await fetch(apiUrl("/api/evolution/step"), {
+    const r = await fetchT(apiUrl("/api/evolution/step"), {
       method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({topic})
-    });
-    if (r.ok) renderEvolutionRoom(await r.json());
-  }catch(e){}
+    }, 12000);
+    if (r.status === 403){ setEvoStatus("⚠️ الجلسة منتهية — أعد إدخال الرمز الثابت من ⚙️", true); openSettings(); return; }
+    const d = await r.json();
+    if (r.ok){ renderEvolutionRoom(d); scheduleEvoBurstPoll(); }
+    else setEvoStatus("❌ " + (d.error || "تعذّر بدء الجولة"), true);
+  }catch(e){
+    setEvoStatus("❌ تعذّر الوصول للجهاز الآن — جاري تحديث الرابط…", true);
+    await autoDiscoverEndpoint(false);
+  }
 }
 
 async function clearEvolutionRoom(){
+  if (!SESSION_TOKEN){ setEvoStatus("⚠️ اربط الهاتف بالجهاز أولًا من ⚙️ الإعدادات.", true); return; }
+  setEvoStatus("⏳ جاري تنظيف سجل القاعة…", false);
   try{
-    const r = await fetch(apiUrl("/api/evolution/clear"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"});
+    const r = await fetchT(apiUrl("/api/evolution/clear"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"}, 10000);
     lastEvoHash = "";
-    if (r.ok) renderEvolutionRoom(await r.json());
-  }catch(e){}
+    if (r.ok){ renderEvolutionRoom(await r.json()); setEvoStatus("🧹 تم تنظيف السجل مع الحفاظ على كل الدروس المحفوظة ✓", false); }
+    else setEvoStatus("❌ تعذّر التنظيف.", true);
+  }catch(e){
+    setEvoStatus("❌ تعذّر الوصول للجهاز الآن.", true);
+  }
 }
 
 // Voice Recording State
@@ -895,13 +957,13 @@ function renderMessages(messages){
 async function pollMessages(){
   try{
     if (!SESSION_TOKEN){
-      const rh = await fetch(apiUrl("/api/health"), {cache:"no-store"});
+      const rh = await fetchT(apiUrl("/api/health"), {cache:"no-store"}, 6000);
       if (!rh.ok) throw new Error("offline");
       offlineStrikes = 0;
       setHeaderState(false, false, "الجهاز متاح — افتح ⚙️ الإعدادات وأدخل الرمز الثابت مرة واحدة");
       return;
     }
-    const r = await fetch(apiUrl("/api/chat/messages"), {headers: hdrs(), cache:"no-store"});
+    const r = await fetchT(apiUrl("/api/chat/messages"), {headers: hdrs(), cache:"no-store"}, 7000);
     if (r.status === 403){
       setHeaderState(false, false, "الجلسة غير مفعّلة — افتح ⚙️ الإعدادات وأدخل الرمز الثابت");
       return;
