@@ -1,0 +1,11 @@
+{
+  "name": "AmrAI Remote Control",
+  "short_name": "AmrAI",
+  "description": "تحكم عن بُعد في جهازك ورفع ملفات ومتابعة التنفيذ والتحقق من الهاتف",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#09101d",
+  "theme_color": "#0b1220",
+  "dir": "rtl",
+  "lang": "ar"
+}
