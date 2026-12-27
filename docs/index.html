@@ -366,7 +366,7 @@
         <input type="url" id="endpointInput" placeholder="رابط الجهاز (يُجلب تلقائيًا من GitHub)" dir="ltr">
         <input type="text" id="pairCodeInput" placeholder="الرمز الثابت (6 أرقام من الكمبيوتر)" inputmode="numeric">
         <button onclick="pairDevice()">🔐 ربط ودخول دائم</button>
-        <button class="sec" onclick="autoDiscoverEndpoint(true)">🔄 جلب رابط الجهاز تلقائيًا</button>
+        <button class="sec" onclick="autoDiscoverEndpoint(true, true)">🔄 جلب رابط الجهاز تلقائيًا</button>
         <div class="note-msg" id="pairMsg"></div>
       </div>
     </div>
@@ -623,11 +623,113 @@ function hdrs(extra){
   return h;
 }
 function esc(s){ return String(s||"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+// Triple-Redundant Permanent Device Storage (localStorage + 365d Cookie + IndexedDB)
+// Ensures the phone stays paired PERMANENTLY across reloads, tab closes, and tunnel restarts!
+let PAIRED_DEVICE = "";
+let wasOnline = false;
+let pollInFlight = false;
+let hashConsumed = false;
+
+function setCookie(name, val, days){
+  try{
+    const maxAge = Math.floor((days || 365) * 86400);
+    document.cookie = `${name}=${encodeURIComponent(val || "")}; Max-Age=${maxAge}; path=/; SameSite=Lax`;
+  }catch(e){}
+}
+function getCookie(name){
+  try{
+    const m = document.cookie.match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
+    return m ? decodeURIComponent(m[1]) : "";
+  }catch(e){ return ""; }
+}
+function idbSet(key, val){
+  return new Promise((resolve) => {
+    try{
+      const req = indexedDB.open("amrai_device_auth_v1", 1);
+      req.onupgradeneeded = () => { try{ req.result.createObjectStore("kv"); }catch(e){} };
+      req.onsuccess = () => {
+        try{
+          const tx = req.result.transaction("kv", "readwrite");
+          tx.objectStore("kv").put(String(val || ""), key);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        }catch(e){ resolve(false); }
+      };
+      req.onerror = () => resolve(false);
+    }catch(e){ resolve(false); }
+  });
+}
+function idbGet(key){
+  return new Promise((resolve) => {
+    try{
+      const req = indexedDB.open("amrai_device_auth_v1", 1);
+      req.onupgradeneeded = () => { try{ req.result.createObjectStore("kv"); }catch(e){} };
+      req.onsuccess = () => {
+        try{
+          const tx = req.result.transaction("kv", "readonly");
+          const g = tx.objectStore("kv").get(key);
+          g.onsuccess = () => resolve(typeof g.result === "string" ? g.result : "");
+          g.onerror = () => resolve("");
+        }catch(e){ resolve(""); }
+      };
+      req.onerror = () => resolve("");
+    }catch(e){ resolve(""); }
+  });
+}
+async function loadPersistedAuth(){
+  let tok = "", ep = "", dev = "";
+  try{
+    tok = localStorage.getItem("amrai_session_token") || "";
+    ep = localStorage.getItem("amrai_endpoint") || "";
+    dev = localStorage.getItem("amrai_device_name") || "";
+  }catch(e){}
+  if (!tok) tok = getCookie("amrai_tok") || (await idbGet("amrai_session_token"));
+  if (!ep) ep = getCookie("amrai_ep") || (await idbGet("amrai_endpoint"));
+  if (!dev) dev = getCookie("amrai_dev") || (await idbGet("amrai_device_name"));
+  if (tok) SESSION_TOKEN = tok;
+  if (ep && !API_BASE) API_BASE = cleanBase(ep);
+  if (dev) PAIRED_DEVICE = dev;
+  updateSavedDeviceBanner();
+}
 function saveConfig(){
   try{
-    if (API_BASE) localStorage.setItem("amrai_endpoint", API_BASE);
-    if (SESSION_TOKEN) localStorage.setItem("amrai_session_token", SESSION_TOKEN);
+    if (API_BASE){
+      localStorage.setItem("amrai_endpoint", API_BASE);
+      setCookie("amrai_ep", API_BASE, 365);
+      idbSet("amrai_endpoint", API_BASE);
+    }
+    if (SESSION_TOKEN){
+      localStorage.setItem("amrai_session_token", SESSION_TOKEN);
+      setCookie("amrai_tok", SESSION_TOKEN, 365);
+      idbSet("amrai_session_token", SESSION_TOKEN);
+    }
+    if (PAIRED_DEVICE){
+      localStorage.setItem("amrai_device_name", PAIRED_DEVICE);
+      setCookie("amrai_dev", PAIRED_DEVICE, 365);
+      idbSet("amrai_device_name", PAIRED_DEVICE);
+    }
   }catch(e){}
+  updateSavedDeviceBanner();
+}
+function clearPersistedAuth(){
+  SESSION_TOKEN = "";
+  PAIRED_DEVICE = "";
+  try{
+    localStorage.removeItem("amrai_session_token");
+    localStorage.removeItem("amrai_device_name");
+  }catch(e){}
+  setCookie("amrai_tok", "", 0);
+  setCookie("amrai_dev", "", 0);
+  idbSet("amrai_session_token", "");
+  idbSet("amrai_device_name", "");
+  updateSavedDeviceBanner();
+}
+function updateSavedDeviceBanner(){
+  const msg = document.getElementById("pairMsg");
+  if (!msg) return;
+  if (SESSION_TOKEN && !msg.textContent.startsWith("⏳") && !msg.textContent.startsWith("❌")){
+    msg.textContent = `✅ هذا الجهاز محفوظ ومربوط تلقائيًا${PAIRED_DEVICE ? " بـ " + PAIRED_DEVICE : ""} (دخول دائم بدون إعادة كتابة الرمز)`;
+  }
 }
 
 function updateMainButton(){
@@ -691,7 +793,7 @@ function openLightbox(src){
   document.getElementById("lightbox").classList.remove("hidden");
 }
 
-function setHeaderState(online, typing, reasonText){
+function setHeaderState(online, typing, reasonText, reconnecting){
   const dot = document.getElementById("hdrDot");
   const sub = document.getElementById("hdrStatus");
   const strip = document.getElementById("offlineStrip");
@@ -699,59 +801,111 @@ function setHeaderState(online, typing, reasonText){
   const stopBtn = document.getElementById("hdrStopBtn");
 
   if (online){
+    wasOnline = true;
     dot.classList.add("on");
     sub.textContent = typing ? "يكتب الآن…" : "متصل الآن";
     sub.className = "wa-sub " + (typing ? "typing" : "on");
     strip.classList.add("hidden");
     stopBtn.classList.toggle("hidden", !typing);
+  } else if (reconnecting){
+    dot.classList.remove("on");
+    sub.textContent = "جاري إعادة الاتصال تلقائيًا…";
+    sub.className = "wa-sub typing";
+    strip.classList.add("hidden");
+    stopBtn.classList.add("hidden");
   } else {
     dot.classList.remove("on");
     sub.textContent = "غير متصل";
     sub.className = "wa-sub";
-    stripTxt.textContent = reasonText || "غير متصل — افتح الإعدادات لإدخال الرمز الثابت أو تحديث الرابط";
+    stripTxt.textContent = reasonText || "غير متصل — جاري البحث التلقائي عن الجهاز أو افتح الإعدادات";
     strip.classList.remove("hidden");
     stopBtn.classList.add("hidden");
   }
 }
 
-async function autoDiscoverEndpoint(showHint){
-  const msg = document.getElementById("pairMsg");
-  try{
-    const m = location.hash.match(/endpoint=([^&]+)/);
-    if (m && m[1]){
-      const ep = cleanBase(decodeURIComponent(m[1]));
-      if (ep){
-        API_BASE = ep;
-        document.getElementById("endpointInput").value = ep;
-        saveConfig();
-        if (showHint) msg.textContent = "✓ تم استلام رابط الجهاز المباشر.";
-        return ep;
-      }
-    }
-  }catch(e){}
-
-  const isLocal = (location.hostname === "127.0.0.1" || location.hostname === "localhost");
-  if (!isLocal && location.protocol.startsWith("http")){
+async function fetchLiveConnectionManifest(){
+  const ts = Date.now();
+  const candidates = [];
+  // 1) GitHub REST API (ZERO CDN lag — reflects new tunnel URL in <1 second!)
+  const tryGhApi = async () => {
     try{
-      const r = await fetch("./connection.json?t=" + Date.now(), {cache:"no-store"});
+      const r = await fetchT("https://api.github.com/repos/amrkhalad/AmrAI-Remote/contents/docs/connection.json?ref=main&t=" + ts, {
+        headers: {"Accept": "application/vnd.github+json"}, cache: "no-store"
+      }, 5000);
+      if (r.ok){
+        const meta = await r.json();
+        if (meta && meta.content){
+          const j = JSON.parse(atob(String(meta.content).replace(/\s+/g, "")));
+          if (j && j.endpoint) candidates.push(j);
+        }
+      }
+    }catch(e){}
+  };
+  // 2) raw.githubusercontent.com (fast CDN fallback)
+  const tryRaw = async () => {
+    try{
+      const r = await fetchT("https://raw.githubusercontent.com/amrkhalad/AmrAI-Remote/main/docs/connection.json?t=" + ts, {cache: "no-store"}, 5000);
       if (r.ok){
         const j = await r.json();
-        if (j && j.endpoint){
-          API_BASE = cleanBase(j.endpoint);
-          document.getElementById("endpointInput").value = API_BASE;
+        if (j && j.endpoint) candidates.push(j);
+      }
+    }catch(e){}
+  };
+  // 3) Same-origin GitHub Pages ./connection.json
+  const tryLocal = async () => {
+    try{
+      const r = await fetchT("./connection.json?t=" + ts, {cache: "no-store"}, 5000);
+      if (r.ok){
+        const j = await r.json();
+        if (j && j.endpoint) candidates.push(j);
+      }
+    }catch(e){}
+  };
+  await Promise.all([tryGhApi(), tryRaw(), tryLocal()]);
+  if (!candidates.length) return null;
+  candidates.sort((a, b) => String(b.updated_utc || "").localeCompare(String(a.updated_utc || "")));
+  return candidates[0];
+}
+
+async function autoDiscoverEndpoint(showHint, forceFresh){
+  const msg = document.getElementById("pairMsg");
+  if (!forceFresh && !hashConsumed){
+    hashConsumed = true;
+    try{
+      const m = location.hash.match(/endpoint=([^&]+)/);
+      if (m && m[1]){
+        const ep = cleanBase(decodeURIComponent(m[1]));
+        if (ep){
+          API_BASE = ep;
+          document.getElementById("endpointInput").value = ep;
           saveConfig();
-          if (showHint) msg.textContent = j.online ? "✓ تم تحديث رابط جهازك من GitHub!" : "⚠️ الجهاز غير متصل حاليًا — شغّل AmrAI على الكمبيوتر.";
-          return API_BASE;
-        } else if (showHint){
-          msg.textContent = "⚠️ لم يتم نشر رابط جهازك بعد — افتح AmrAI واضغط «ربط التليفون» ← «تشغيل رابط الإنترنت».";
+          // Strip stale #endpoint hash so future reloads always discover the newest live URL!
+          try{ history.replaceState(null, "", location.pathname + location.search); }catch(e){}
+          if (showHint) msg.textContent = "✓ تم استلام رابط الجهاز المباشر.";
+          return ep;
         }
       }
     }catch(e){}
   }
-  try{
-    const saved = cleanBase(localStorage.getItem("amrai_endpoint") || "");
-    if (saved){ API_BASE = saved; document.getElementById("endpointInput").value = saved; return saved; }
-  }catch(e){}
+
+  const isLocal = (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+  if (!isLocal && location.protocol.startsWith("http")){
+    const j = await fetchLiveConnectionManifest();
+    if (j && j.endpoint){
+      API_BASE = cleanBase(j.endpoint);
+      document.getElementById("endpointInput").value = API_BASE;
+      if (j.device) PAIRED_DEVICE = j.device;
+      saveConfig();
+      if (showHint) msg.textContent = j.online ? "✓ تم تحديث رابط جهازك تلقائيًا بأحدث نفق!" : "⚠️ الجهاز غير متصل حاليًا — شغّل AmrAI على الكمبيوتر.";
+      return API_BASE;
+    } else if (showHint){
+      msg.textContent = "⚠️ لم يتم نشر رابط جهازك بعد — افتح AmrAI واضغط «ربط التليفون» ← «تشغيل رابط الإنترنت».";
+    }
+  }
+  if (API_BASE){
+    document.getElementById("endpointInput").value = API_BASE;
+    return API_BASE;
+  }
   return API_BASE;
 }
 
@@ -761,17 +915,29 @@ async function initApp(){
     SESSION_TOKEN = INJECTED_TOKEN;
     API_BASE = "";
   } else {
-    try{ SESSION_TOKEN = localStorage.getItem("amrai_session_token") || ""; }catch(e){}
+    await loadPersistedAuth();
     if (location.hostname.endsWith(".trycloudflare.com") || location.hostname.endsWith(".cfargotunnel.com") || location.hostname.endsWith(".lhr.life")){
       API_BASE = "";
       document.getElementById("endpointInput").value = location.origin;
     } else {
-      await autoDiscoverEndpoint(false);
+      await autoDiscoverEndpoint(false, false);
     }
   }
   updateMainButton();
+  updateSavedDeviceBanner();
   await pollMessages();
-  setInterval(pollMessages, 1700);
+  setInterval(pollMessages, 2200);
+  // Seamless instant auto-reconnect whenever phone wakes up or network returns!
+  window.addEventListener("online", async () => {
+    await autoDiscoverEndpoint(false, true);
+    pollMessages();
+  });
+  document.addEventListener("visibilitychange", async () => {
+    if (document.visibilityState === "visible"){
+      if (offlineStrikes > 0) await autoDiscoverEndpoint(false, true);
+      pollMessages();
+    }
+  });
 }
 
 async function pairDevice(){
@@ -779,18 +945,19 @@ async function pairDevice(){
   const code = document.getElementById("pairCodeInput").value.trim();
   const msg = document.getElementById("pairMsg");
   if (ep && ep !== location.origin) API_BASE = ep;
-  if (!API_BASE) await autoDiscoverEndpoint(false);
+  if (!API_BASE) await autoDiscoverEndpoint(false, true);
   if (!code){ msg.textContent = "⚠️ أدخل الرمز الثابت أولًا."; return; }
-  msg.textContent = "⏳ جاري الاتصال والربط الدائم…";
+  msg.textContent = "⏳ جاري الاتصال والربط الدائم وحفظ هذا الجهاز…";
   try{
-    const r = await fetch(apiUrl("/api/pair"), {
+    const r = await fetchT(apiUrl("/api/pair"), {
       method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({code})
-    });
+    }, 10000);
     const d = await r.json();
     if (d.ok && d.token){
       SESSION_TOKEN = d.token;
+      if (d.device) PAIRED_DEVICE = d.device;
       saveConfig();
-      msg.textContent = "✅ تم الربط الدائم بنجاح!";
+      msg.textContent = "✅ تم حفظ هذا الجهاز وربطه دائمًا بنجاح!";
       document.getElementById("pairCodeInput").value = "";
       await pollMessages();
       setTimeout(closeSettings, 650);
@@ -799,7 +966,7 @@ async function pairDevice(){
     }
   }catch(e){
     msg.textContent = "❌ تعذّر الوصول للجهاز — جاري تحديث الرابط تلقائيًا…";
-    await autoDiscoverEndpoint(true);
+    await autoDiscoverEndpoint(true, true);
   }
 }
 
@@ -955,22 +1122,26 @@ function renderMessages(messages){
 }
 
 async function pollMessages(){
+  if (pollInFlight) return;
+  pollInFlight = true;
   try{
     if (!SESSION_TOKEN){
       const rh = await fetchT(apiUrl("/api/health"), {cache:"no-store"}, 6000);
       if (!rh.ok) throw new Error("offline");
       offlineStrikes = 0;
-      setHeaderState(false, false, "الجهاز متاح — افتح ⚙️ الإعدادات وأدخل الرمز الثابت مرة واحدة");
+      setHeaderState(false, false, "الجهاز متاح — افتح ⚙️ الإعدادات وأدخل الرمز الثابت مرة واحدة لحفظ هذا الجهاز");
       return;
     }
-    const r = await fetchT(apiUrl("/api/chat/messages"), {headers: hdrs(), cache:"no-store"}, 7000);
+    const r = await fetchT(apiUrl("/api/chat/messages"), {headers: hdrs(), cache:"no-store"}, 8000);
     if (r.status === 403){
-      setHeaderState(false, false, "الجلسة غير مفعّلة — افتح ⚙️ الإعدادات وأدخل الرمز الثابت");
+      // Never lose saved token on a transient glitch; ask user only when PC truly rejected it
+      setHeaderState(false, false, "الجلسة تحتاج تفعيل — افتح ⚙️ الإعدادات وأدخل الرمز الثابت لحفظ الجهاز");
       return;
     }
     if (!r.ok) throw new Error("http_" + r.status);
     const d = await r.json();
     offlineStrikes = 0;
+    if (d.device && d.device !== PAIRED_DEVICE){ PAIRED_DEVICE = d.device; saveConfig(); }
     setHeaderState(true, Boolean(d.typing));
     if (Array.isArray(d.messages)) renderMessages(d.messages);
     if (d.providers) renderProviders(d.providers);
@@ -985,8 +1156,16 @@ async function pollMessages(){
     if (activeTab === "evo") await pollEvolutionRoom();
   }catch(e){
     offlineStrikes++;
-    setHeaderState(false, false, "غير متصل بالجهاز الآن — اضغط ⚙️ الإعدادات أو انتظر إعادة الاتصال");
-    if (offlineStrikes % 3 === 2) await autoDiscoverEndpoint(false);
+    if (wasOnline && offlineStrikes <= 3){
+      // Seamless auto-reconnect without kicking the user out or showing an offline alarm!
+      setHeaderState(false, false, "", true);
+      await autoDiscoverEndpoint(false, true);
+    } else {
+      setHeaderState(false, false, "جاري إعادة الاتصال تلقائيًا بالجهاز… (اضغط ⚙️ لو حابب التحديث يدويًا)");
+      if (offlineStrikes % 2 === 0) await autoDiscoverEndpoint(false, true);
+    }
+  }finally{
+    pollInFlight = false;
   }
 }
 
@@ -1173,9 +1352,9 @@ async function clearChat(){
 }
 
 async function disconnectSession(){
-  try{ await fetch(apiUrl("/api/revoke"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"}); }catch(e){}
-  SESSION_TOKEN = "";
-  try{ localStorage.removeItem("amrai_session_token"); }catch(e){}
+  try{ await fetchT(apiUrl("/api/revoke"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"}, 5000); }catch(e){}
+  clearPersistedAuth();
+  wasOnline = false;
   setHeaderState(false, false, "تم تسجيل الخروج — أدخل الرمز الثابت لإعادة الاتصال");
 }
 
