@@ -39,6 +39,8 @@
   }
   textarea:focus,input:focus,select:focus{border-color:var(--acc)}
   .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+  .btn-stack{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+  .btn-stack button,.btn-stack input{width:100%;text-align:center}
   button{
     background:var(--acc);color:#04242a;border:none;border-radius:11px;padding:9px 14px;
     font-weight:700;cursor:pointer;font-size:13px;transition:opacity .15s,transform .1s;
@@ -117,13 +119,11 @@
       <div style="font-size:12.5px;color:var(--mut);margin-bottom:8px">
         طول ما جهاز الكمبيوتر متصل بالإنترنت ومشغّل AmrAI، ادخل رابط الجهاز (أو يُجلب تلقائيًا من GitHub) ورمز الاقتران المكوّن من 6 أرقام لمرة واحدة.
       </div>
-      <div class="row">
-        <input type="url" id="endpointInput" placeholder="رابط الجهاز المشفّر: https://xxxx.trycloudflare.com" dir="ltr">
-      </div>
-      <div class="row">
-        <input type="text" id="pairCodeInput" placeholder="رمز الاقتران (6 أرقام من شاشة الكمبيوتر)" inputmode="numeric" maxlength="10" style="flex:1">
+      <div class="btn-stack">
+        <input type="url" id="endpointInput" placeholder="رابط الجهاز المشفّر: https://xxxx.app.lhr.life أو https://xxxx.trycloudflare.com" dir="ltr">
+        <input type="text" id="pairCodeInput" placeholder="رمز الاقتران (6 أرقام من شاشة AmrAI على الكمبيوتر)" inputmode="numeric" maxlength="10">
         <button onclick="pairDevice()">🔐 ربط الجهاز الآن</button>
-        <button class="sec" onclick="autoDiscoverEndpoint()">🔄 جلب تلقائي</button>
+        <button class="sec" onclick="autoDiscoverEndpoint(true)">🔄 جلب رابط الجهاز تلقائيًا من GitHub</button>
       </div>
       <div id="pairMsg" style="margin-top:8px;font-size:12.5px;color:var(--acc)"></div>
     </div>
@@ -138,7 +138,7 @@
         <span class="chip" onclick="fillCmd('ارسم الصورة المرفوعة في الرسام بدقة')">🎨 ارسم الصورة في الرسام</span>
         <span class="chip" onclick="fillCmd('وصلت لفين؟')">📊 وصلت لفين؟</span>
       </div>
-      <div class="row">
+      <div class="btn-stack">
         <button onclick="sendCmd('execute')">▶ نفّذ الآن</button>
         <button class="blue" onclick="sendCmd('replace')">🔄 استبدل المهمة الحالية</button>
         <button class="sec" onclick="sendCmd('append')">➕ أضف بعد الحالية</button>
@@ -203,9 +203,10 @@
         <button class="vio" style="padding:5px 10px;font-size:12px" onclick="takePcSnapshot()">📸 لقطة شاشة</button>
       </h3>
       <img id="pcShotImg" class="shot-img" alt="لقطة حية من شاشة الكمبيوتر">
-      <div class="row">
-        <button class="sec" onclick="startBrowserShare()">🌐 مشاركة تبويب محلي</button>
-        <button class="danger" onclick="disconnectSession()">🔌 فصل الجلسة</button>
+      <div class="btn-stack">
+        <button class="vio" onclick="takePcSnapshot()">📸 لقطة حية لشاشة الكمبيوتر</button>
+        <button class="sec" onclick="startBrowserShare()">🌐 مشاركة تبويب من هذا المتصفح</button>
+        <button class="danger" onclick="disconnectSession()">🔌 فصل الجلسة وإبطال الصلاحية</button>
       </div>
       <div id="histBox" style="margin-top:10px"></div>
     </div>
@@ -253,7 +254,7 @@ function saveConfig(){
   }catch(e){}
 }
 
-async function autoDiscoverEndpoint(){
+async function autoDiscoverEndpoint(showEmptyHint){
   const msg = document.getElementById("pairMsg");
   // 1) Check URL hash (#endpoint=https://...)
   try{
@@ -282,11 +283,15 @@ async function autoDiscoverEndpoint(){
           document.getElementById("endpointInput").value = API_BASE;
           if (j.device) document.getElementById("pDevice").textContent = "الجهاز: " + j.device;
           saveConfig();
-          msg.textContent = j.online ? "✓ تم جلب رابط جهازك الحي تلقائيًا من GitHub!" : "⚠️ الجهاز سجل آخر خروج له — انتظر اتصاله بالإنترنت.";
+          msg.textContent = j.online ? "✓ تم جلب رابط جهازك الحي تلقائيًا من GitHub!" : "⚠️ الجهاز غير متصل حاليًا — افتح AmrAI واضغط «🚀 تشغيل رابط الإنترنت».";
           return API_BASE;
+        } else if (showEmptyHint) {
+          msg.textContent = "⚠️ لم يتم نشر رابط جهازك بعد — افتح AmrAI على الكمبيوتر واضغط «📱 ربط التليفون» ثم «🚀 تشغيل رابط الإنترنت ومزامنة GitHub الآن».";
         }
       }
-    }catch(e){}
+    }catch(e){
+      if (showEmptyHint) msg.textContent = "⚠️ تعذّر قراءة ملف الاتصال من GitHub — تأكد من الاتصال بالإنترنت.";
+    }
   }
 
   // 3) Saved localStorage endpoint
@@ -333,8 +338,13 @@ async function pairDevice(){
   const code = document.getElementById("pairCodeInput").value.trim();
   const msg = document.getElementById("pairMsg");
   if (epInput && epInput !== location.origin) API_BASE = epInput;
+  const isLocalHost = (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+  if (!API_BASE && !isLocalHost && !location.hostname.endsWith(".trycloudflare.com") && !location.hostname.endsWith(".lhr.life")){
+    msg.textContent = "⚠️ رابط الجهاز فارغ! افتح AmrAI على الكمبيوتر واضغط «📱 ربط التليفون» ← «🚀 تشغيل رابط الإنترنت» ثم اضغط «🔄 جلب تلقائي» هنا.";
+    return;
+  }
   if (!code){
-    msg.textContent = "⚠️ أدخل رمز الاقتران المكوّن من 6 أرقام من شاشة الكمبيوتر.";
+    msg.textContent = "⚠️ أدخل رمز الاقتران المكوّن من 6 أرقام الظاهر في نافذة «ربط التليفون» على الكمبيوتر.";
     return;
   }
   msg.textContent = "⏳ جاري التحقق والربط الآمن…";
