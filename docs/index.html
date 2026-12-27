@@ -400,7 +400,8 @@
           <option value="gemini">Google Gemini</option>
           <option value="openai">OpenAI (ChatGPT)</option>
           <option value="openrouter">OpenRouter (Claude / GPT / Gemini / DeepSeek)</option>
-          <option value="groq">Groq (سريع جدًا — Llama / Qwen)</option>
+          <option value="groq">Groq (سريع جدًا — Qwen / Llama)</option>
+          <option value="grok">Grok (xAI)</option>
           <option value="deepseek">DeepSeek</option>
           <option value="ollama">Ollama محلي</option>
           <option value="custom">مزوّد مخصّص (OpenAI-Compatible)</option>
@@ -461,7 +462,8 @@ const PRESET_DEFAULTS = {
   gemini: {base:"https://generativelanguage.googleapis.com/v1beta/openai", model:""},
   openai: {base:"https://api.openai.com/v1", model:""},
   openrouter: {base:"https://openrouter.ai/api/v1", model:"google/gemini-2.5-flash"},
-  groq: {base:"https://api.groq.com/openai/v1", model:"llama-3.3-70b-versatile"},
+  groq: {base:"https://api.groq.com/openai/v1", model:""},
+  grok: {base:"https://api.x.ai/v1", model:""},
   deepseek: {base:"https://api.deepseek.com/v1", model:"deepseek-chat"},
   ollama: {base:"http://127.0.0.1:11434/v1", model:"qwen2.5:7b"},
   custom: {base:"", model:""},
@@ -809,7 +811,15 @@ async function openSkillsInspector(){
   try{
     const r = await fetchT(apiUrl("/api/skills"), {headers: hdrs(), cache:"no-store"}, 10000);
     if (r.status === 403){ hdr.textContent = "⚠️ اربط الهاتف أولًا من ⚙️ الإعدادات."; return; }
+    if (r.status === 404){
+      hdr.textContent = "⚠️ برنامج AmrAI المفتوح على الكمبيوتر من نسخة أقدم — اقفله وافتحه من جديد لتظهر كل المهارات المكتسبة وإثباتها فورًا!";
+      return;
+    }
     const d = await r.json();
+    if (!r.ok || !d.ok){
+      hdr.textContent = "❌ " + (d.error || "تعذّر جلب المهارات — أعد تشغيل AmrAI على الكمبيوتر.");
+      return;
+    }
     const list = Array.isArray(d.skills) ? d.skills : [];
     hdr.textContent = `✅ إجمالي المهارات الفعلية: ${d.total_skills||0} • مرات التفعيل الحقيقي في المهام: ${d.total_activations||0} • مُثبتة بالاختبار: ${d.verified_count||0}`;
     if (!list.length){
