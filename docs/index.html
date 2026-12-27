@@ -305,14 +305,18 @@
       </div>
       <input type="text" id="evoTopicInput" placeholder="موضوع التطوير (مثلاً: فهم الصور والرسم / فهم الأوامر المصرية / إتقان البرامج)">
       <div class="evo-btns">
-        <button id="evoStartBtn" onclick="startEvolutionRoom()">▶ تشغيل التطوير</button>
+        <button id="evoStartBtn" onclick="startEvolutionRoom()">▶ جلسة نقاش طويلة</button>
         <button class="danger hidden" id="evoStopBtn" onclick="stopEvolutionRoom()">⏸ إيقاف التطوير</button>
-        <button class="sec" id="evoStepBtn" onclick="stepEvolutionRoom()">⏭ جولة واحدة الآن</button>
+        <button class="sec" id="evoStepBtn" onclick="stepEvolutionRoom()">⏭ جولة نقاش الآن</button>
         <button class="sec" id="evoClearBtn" onclick="clearEvolutionRoom()">🧹 تنظيف</button>
       </div>
       <div class="note-msg" id="evoStatusMsg" style="margin-top:2px;font-size:12px"></div>
     </div>
     <div class="wa-messages" id="evoFeed"></div>
+    <div style="display:flex;gap:6px;padding:8px;background:#111b21;border-top:1px solid #22303a">
+      <input type="text" id="evoSteerInput" placeholder="💬 وجّه النقاش أو اطلب مهارة معينة من الإيجنتس…" style="flex:1;background:#202c33;color:#e9edef;border:1px solid #2c404b;border-radius:18px;padding:8px 13px;font-family:inherit;font-size:13px;outline:none" onkeydown="if(event.key==='Enter')steerEvolutionRoom()">
+      <button onclick="steerEvolutionRoom()" style="background:#00a884;color:#04241b;border:none;border-radius:18px;padding:8px 14px;font-weight:800;font-size:13px;cursor:pointer">توجيه ➤</button>
+    </div>
   </section>
 
   <!-- 1-Tap Auto-Generated Smart Shortcuts Bar -->
@@ -496,15 +500,15 @@ function renderEvolutionRoom(d){
   if (stepBtn) stepBtn.disabled = busy;
   const agents = (d.agents && d.agents.length) ? d.agents.join(" • ") : "المحلّل المحلي (أضف API أو أكتر من ⚙️)";
   document.getElementById("evoAgentsLbl").textContent = "🤖 " + agents;
-  document.getElementById("evoStatsLbl").textContent = `جولات: ${d.round_num||0} • ترقيات محلية: ${d.upgrades_applied||0}`;
+  document.getElementById("evoStatsLbl").textContent = `جولات: ${d.round_num||0} • مهارات: ${d.skills_count||0} • ترقيات: ${d.upgrades_applied||0}`;
   if (busy){
-    setEvoStatus("⚡ الإيجنتس بيتكلموا مع بعض دلوقتي ويطوّروا AmrAI…", false);
+    setEvoStatus("⚡ نقاش حي دائر الآن بين AmrAI والإيجنتس لبناء مهارة جديدة…", false);
   } else if (running){
-    setEvoStatus("🧬 شات التطوير شغّال تلقائيًا بين الإيجنتس…", false);
+    setEvoStatus("🧬 جلسة التعلّم الطويلة شغّالة بدون تكرار (كل جولة مهارة أعمق)…", false);
   } else if (d.last_error){
     setEvoStatus("⚠️ " + d.last_error, true);
   } else if (d.round_num > 0){
-    setEvoStatus(`✅ جاهز — تم إكمال ${d.round_num} جولة وتطبيق ${d.upgrades_applied||0} ترقية في الذكاء المحلي.`, false);
+    setEvoStatus(`✅ جاهز — ${d.skills_count||0} مهارة جديدة محفوظة، ${d.upgrades_applied||0} ترقية` + (d.next_topic ? ` • التالي: ${d.next_topic}` : ""), false);
   }
   const topicEl = document.getElementById("evoTopicInput");
   if (!topicEl.value && d.topic) topicEl.value = d.topic;
@@ -555,7 +559,7 @@ async function startEvolutionRoom(){
   try{
     const r = await fetchT(apiUrl("/api/evolution/start"), {
       method:"POST", headers: hdrs({"Content-Type":"application/json"}),
-      body: JSON.stringify({topic, max_rounds: 6, interval_s: 12})
+      body: JSON.stringify({topic, max_rounds: 25, interval_s: 8})
     }, 12000);
     if (r.status === 403){ setEvoStatus("⚠️ الجلسة منتهية — أعد إدخال الرمز الثابت من ⚙️", true); openSettings(); return; }
     const d = await r.json();
@@ -601,8 +605,26 @@ async function clearEvolutionRoom(){
   try{
     const r = await fetchT(apiUrl("/api/evolution/clear"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"}, 10000);
     lastEvoHash = "";
-    if (r.ok){ renderEvolutionRoom(await r.json()); setEvoStatus("🧹 تم تنظيف السجل مع الحفاظ على كل الدروس المحفوظة ✓", false); }
+    if (r.ok){ renderEvolutionRoom(await r.json()); setEvoStatus("🧹 تم تنظيف السجل مع الحفاظ على كل المهارات والدروس المحفوظة ✓", false); }
     else setEvoStatus("❌ تعذّر التنظيف.", true);
+  }catch(e){
+    setEvoStatus("❌ تعذّر الوصول للجهاز الآن.", true);
+  }
+}
+
+async function steerEvolutionRoom(){
+  if (!SESSION_TOKEN){ setEvoStatus("⚠️ اربط الهاتف بالجهاز أولًا من ⚙️ الإعدادات.", true); openSettings(); return; }
+  const inp = document.getElementById("evoSteerInput");
+  const text = (inp.value || "").trim();
+  if (!text) return;
+  inp.value = "";
+  setEvoStatus("⏳ تم إرسال توجيهك للإيجنتس — جاري الرد والمناقشة فورًا…", false);
+  try{
+    const r = await fetchT(apiUrl("/api/evolution/say"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({text})
+    }, 12000);
+    if (r.ok){ lastEvoHash = ""; renderEvolutionRoom(await r.json()); scheduleEvoBurstPoll(); }
+    else setEvoStatus("❌ تعذّر إرسال التوجيه.", true);
   }catch(e){
     setEvoStatus("❌ تعذّر الوصول للجهاز الآن.", true);
   }
