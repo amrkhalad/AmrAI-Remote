@@ -75,6 +75,38 @@
     font-weight:800;font-size:12px;cursor:pointer;flex:0 0 auto;
   }
 
+  /* Clean 2-Tab WhatsApp Switcher (Main Chat | Multi-Agent Evolution Room) */
+  .wa-tabs{
+    flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;background:var(--wa-hdr);
+    border-bottom:1px solid #182229;z-index:19;
+  }
+  .wa-tab{
+    border:none;background:transparent;color:var(--wa-mut);padding:9px 8px;font-size:13.5px;font-weight:700;
+    cursor:pointer;border-bottom:3px solid transparent;display:flex;align-items:center;justify-content:center;gap:6px;
+  }
+  .wa-tab.active{color:var(--wa-green);border-bottom-color:var(--wa-green)}
+  .live-dot{width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block;animation:pulse 1.2s infinite}
+
+  /* Multi-Agent Evolution Room Panel */
+  .evo-panel{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+  .evo-controls{
+    flex:0 0 auto;background:#162229;border-bottom:1px solid #22303a;padding:10px 12px;
+    display:flex;flex-direction:column;gap:7px;
+  }
+  .evo-info{font-size:12px;color:#cbd5e1;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px}
+  .evo-controls input{
+    width:100%;background:#0e171c;color:var(--wa-txt);border:1px solid #2c404b;border-radius:10px;
+    padding:8px 10px;font-size:13px;font-family:inherit;outline:none;
+  }
+  .evo-btns{display:flex;flex-wrap:wrap;gap:6px}
+  .evo-btns button{
+    flex:1 1 110px;border:none;border-radius:9px;padding:8px 10px;font-weight:800;font-size:12.5px;cursor:pointer;
+    background:var(--wa-green);color:#04241b;
+  }
+  .evo-btns button.sec{background:#23333d;color:var(--wa-txt);border:1px solid #314754}
+  .evo-btns button.danger{background:#7f1d32;color:#ffe4e6}
+  .evo-speaker{font-size:12px;font-weight:800;margin-bottom:4px}
+
   /* WhatsApp Chat Canvas */
   .wa-messages{
     flex:1 1 auto;overflow-y:auto;padding:14px 12px 16px;display:flex;flex-direction:column;gap:8px;
@@ -255,8 +287,32 @@
     <button type="button">⚙️ الإعدادات</button>
   </div>
 
-  <!-- 2) WhatsApp Chat Messages Feed -->
+  <!-- Clean 2-Tab WhatsApp Switcher -->
+  <nav class="wa-tabs">
+    <button class="wa-tab active" id="tabMain" onclick="switchTab('main')">💬 الشات بتاعنا</button>
+    <button class="wa-tab" id="tabEvo" onclick="switchTab('evo')">🧬 شات التطوير <span class="live-dot hidden" id="evoLiveDot"></span></button>
+  </nav>
+
+  <!-- 2A) Main WhatsApp Chat Messages Feed -->
   <main class="wa-messages" id="chatFeed" onclick="closePlusSheet()"></main>
+
+  <!-- 2B) Dedicated Multi-Agent Evolution Classroom (Separate from Main Chat!) -->
+  <section class="evo-panel hidden" id="evoPanel">
+    <div class="evo-controls">
+      <div class="evo-info">
+        <span id="evoAgentsLbl">الإيجنتس: —</span>
+        <span id="evoStatsLbl" style="color:#6ee7b7">جولات: 0 • ترقيات: 0</span>
+      </div>
+      <input type="text" id="evoTopicInput" placeholder="موضوع التطوير (مثلاً: فهم الصور والرسم / فهم الأوامر المصرية / إتقان البرامج)">
+      <div class="evo-btns">
+        <button id="evoStartBtn" onclick="startEvolutionRoom()">▶ تشغيل التطوير</button>
+        <button class="danger hidden" id="evoStopBtn" onclick="stopEvolutionRoom()">⏸ إيقاف التطوير</button>
+        <button class="sec" onclick="stepEvolutionRoom()">⏭ جولة واحدة الآن</button>
+        <button class="sec" onclick="clearEvolutionRoom()">🧹 تنظيف</button>
+      </div>
+    </div>
+    <div class="wa-messages" id="evoFeed"></div>
+  </section>
 
   <!-- 1-Tap Auto-Generated Smart Shortcuts Bar -->
   <div class="shortcuts-bar hidden" id="shortcutsBar"></div>
@@ -397,7 +453,98 @@ let SESSION_TOKEN = "";
 let attachedFiles = [];
 let pendingUploadRole = "execution_instructions";
 let lastRenderHash = "";
+let lastEvoHash = "";
+let activeTab = "main";
 let offlineStrikes = 0;
+
+function switchTab(tab){
+  activeTab = tab === "evo" ? "evo" : "main";
+  const isMain = activeTab === "main";
+  document.getElementById("tabMain").classList.toggle("active", isMain);
+  document.getElementById("tabEvo").classList.toggle("active", !isMain);
+  document.getElementById("chatFeed").classList.toggle("hidden", !isMain);
+  document.getElementById("shortcutsBar").classList.toggle("hidden", !isMain || !document.getElementById("shortcutsBar").children.length);
+  document.querySelector(".wa-composer").classList.toggle("hidden", !isMain);
+  document.getElementById("evoPanel").classList.toggle("hidden", isMain);
+  if (!isMain) pollEvolutionRoom();
+}
+
+function renderEvolutionRoom(d){
+  if (!d) return;
+  const running = Boolean(d.running);
+  document.getElementById("evoLiveDot").classList.toggle("hidden", !running);
+  document.getElementById("evoStartBtn").classList.toggle("hidden", running);
+  document.getElementById("evoStopBtn").classList.toggle("hidden", !running);
+  const agents = (d.agents && d.agents.length) ? d.agents.join(" • ") : "المحلّل المحلي (أضف API أو أكتر من ⚙️)";
+  document.getElementById("evoAgentsLbl").textContent = "🤖 " + agents;
+  document.getElementById("evoStatsLbl").textContent = `جولات: ${d.round_num||0} • ترقيات محلية: ${d.upgrades_applied||0}`;
+  const topicEl = document.getElementById("evoTopicInput");
+  if (!topicEl.value && d.topic) topicEl.value = d.topic;
+
+  const msgs = Array.isArray(d.messages) ? d.messages : [];
+  const h = JSON.stringify(msgs.map(m => [m.id, (m.text||"").length]));
+  if (h === lastEvoHash) return;
+  lastEvoHash = h;
+
+  const feed = document.getElementById("evoFeed");
+  feed.innerHTML = msgs.map(m => {
+    const tStr = m.ts ? new Date(m.ts * 1000).toLocaleTimeString("ar-EG", {hour:"2-digit", minute:"2-digit"}) : "";
+    const isStu = m.role_tag === "student" || m.role_tag === "applied";
+    return `
+      <div class="msg-row ${isStu ? "user" : "assistant"}">
+        <div class="bubble" style="${isStu ? "" : "border-right:3px solid " + esc(m.color || "#38bdf8")}">
+          <div class="evo-speaker" style="color:${esc(m.color || "#5eead4")}">${esc(m.speaker || "AI Agent")}</div>
+          <div class="b-text">${esc(m.text || "")}</div>
+          <div class="b-foot"><span>${tStr}</span></div>
+        </div>
+      </div>`;
+  }).join("");
+  feed.scrollTop = feed.scrollHeight;
+}
+
+async function pollEvolutionRoom(){
+  if (!SESSION_TOKEN) return;
+  try{
+    const r = await fetch(apiUrl("/api/evolution/state"), {headers: hdrs(), cache:"no-store"});
+    if (r.ok) renderEvolutionRoom(await r.json());
+  }catch(e){}
+}
+
+async function startEvolutionRoom(){
+  const topic = document.getElementById("evoTopicInput").value.trim();
+  try{
+    const r = await fetch(apiUrl("/api/evolution/start"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}),
+      body: JSON.stringify({topic, max_rounds: 6, interval_s: 12})
+    });
+    if (r.ok) renderEvolutionRoom(await r.json());
+  }catch(e){}
+}
+
+async function stopEvolutionRoom(){
+  try{
+    const r = await fetch(apiUrl("/api/evolution/stop"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"});
+    if (r.ok) renderEvolutionRoom(await r.json());
+  }catch(e){}
+}
+
+async function stepEvolutionRoom(){
+  const topic = document.getElementById("evoTopicInput").value.trim();
+  try{
+    const r = await fetch(apiUrl("/api/evolution/step"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({topic})
+    });
+    if (r.ok) renderEvolutionRoom(await r.json());
+  }catch(e){}
+}
+
+async function clearEvolutionRoom(){
+  try{
+    const r = await fetch(apiUrl("/api/evolution/clear"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"});
+    lastEvoHash = "";
+    if (r.ok) renderEvolutionRoom(await r.json());
+  }catch(e){}
+}
 
 // Voice Recording State
 let mediaRecorder = null;
@@ -773,6 +920,7 @@ async function pollMessages(){
       document.getElementById("learnSummary").textContent =
         `تفاعلات: ${d.learning.total_turns||0} • مهام: ${d.learning.tasks_completed||0} • قواعد: ${d.learning.rules_learned||0} • أونلاين→محلي: ${d.learning.online_distilled||0}`;
     }
+    if (activeTab === "evo") await pollEvolutionRoom();
   }catch(e){
     offlineStrikes++;
     setHeaderState(false, false, "غير متصل بالجهاز الآن — اضغط ⚙️ الإعدادات أو انتظر إعادة الاتصال");
