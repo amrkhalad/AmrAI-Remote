@@ -335,8 +335,9 @@
 
   <!-- WhatsApp Plus Attachment Sheet -->
   <div class="plus-sheet hidden" id="plusSheet">
-    <button class="sheet-btn" onclick="openMediaStudio()">🎬 استوديو توليد الصور والفيديو (محلي + أونلاين + شاشة منبثقة)</button>
+    <button class="sheet-btn" onclick="openMediaStudio()">🎬 استوديو الصور والفيديو والصوت المصري (Edge TTS + FFmpeg)</button>
     <button class="sheet-btn" onclick="openCodeForge()">💻 محرر الأكواد الذاتي (Code Forge IDE + فحص 6 بوابات + ريستارت)</button>
+    <button class="sheet-btn" onclick="openLibsAndCoherence()">📦 مكتبات GitHub (FFmpeg/Whisper/EdgeTTS) + فحص الترابط + Reference</button>
     <button class="sheet-btn" onclick="pickFile('execution_instructions', '*/*')">📄 رفع ملفات (PDF / Word / Excel / نصوص / كود)</button>
     <button class="sheet-btn" onclick="pickFile('reference_image', 'image/*')">🖼️ إرسال صورة (للرسم أو التحليل)</button>
     <button class="sheet-btn" onclick="requestLiveScreenshot()">📸 التقاط صورة حية لشاشة الكمبيوتر الآن</button>
@@ -366,6 +367,42 @@
   </footer>
 </div>
 
+<!-- Libraries Hub (GitHub/PyPI), Reference Vault & Quick System Coherence Modal -->
+<div class="modal-bg hidden" id="libsModal" onclick="if(event.target===this)closeLibsModal()">
+  <div class="modal" style="max-width:600px">
+    <div class="m-hdr">
+      <h2>📦 المكتبات (GitHub) والترابط ومجلد الـ Reference</h2>
+      <button class="icon-btn" onclick="closeLibsModal()">✕</button>
+    </div>
+    <div class="sec-box">
+      <h4>🔗 فحص الترابط السريع بين كل أجزاء AmrAI</h4>
+      <div class="f-stack">
+        <button class="sec" onclick="runCoherenceCheckNow()">⚡ تشغيل فحص الترابط السريع الآن</button>
+        <div id="coherenceBox" style="font-size:12px;color:#cbd5e1;white-space:pre-wrap">جاري الفحص…</div>
+      </div>
+    </div>
+    <div class="sec-box">
+      <h4>📦 بحث وتثبيت مكتبات من GitHub / PyPI (FFmpeg • Whisper • Edge TTS)</h4>
+      <div class="f-stack">
+        <input type="text" id="libQueryIn" placeholder="اكتب اسم مكتبة (مثل moviepy / manim) أو رابط https://github.com/owner/repo" dir="ltr">
+        <button onclick="searchLibraryNow()">🔍 بحث في GitHub و PyPI</button>
+        <button class="sec" onclick="installLibraryNow()">⬇️ تثبيت وربط المكتبة داخل AmrAI</button>
+        <div id="libResultBox" class="note-msg" style="white-space:pre-wrap"></div>
+      </div>
+    </div>
+    <div class="sec-box">
+      <h4>📂 مجلدات الـ Reference (صور / فيديو / صوت / مشاريع)</h4>
+      <div class="f-stack">
+        <div id="refVaultInfo" style="font-size:12px;color:#cbd5e1;white-space:pre-wrap">—</div>
+        <input type="text" id="refImportIn" placeholder="اسم أو مسار ملف على جهازك لنسخه لمجلد الـ Reference (مثل video.mp4)">
+        <button class="sec" onclick="importToReferenceNow()">📥 نسخ الملف لمجلد الـ Reference الصح</button>
+        <button class="sec" onclick="openReferenceFolderNow('all')">📂 فتح مجلد الـ Reference على الكمبيوتر</button>
+        <div id="refActionMsg" class="note-msg"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Hybrid Local + Online Image & Video Studio Modal -->
 <div class="modal-bg hidden" id="mediaModal" onclick="if(event.target===this)closeMediaStudio()">
   <div class="modal">
@@ -376,15 +413,17 @@
     <div class="sec-box">
       <div class="f-stack">
         <select id="mediaKindSel">
-          <option value="image">🖼️ توليد صورة HD (أونلاين + محرك محلي فوري)</option>
+          <option value="image">🖼️ توليد صورة HD (أونلاين + محرك محلي + تعديل الطبقات)</option>
           <option value="video">🎬 توليد فيديو MP4 متحرك (5 ثوانٍ محليًا + شاشة منبثقة)</option>
+          <option value="narrated_video">🎙️ فيديو MP4 + صوت مصري (Edge TTS + FFmpeg H.264)</option>
         </select>
-        <input type="text" id="mediaPromptIn" placeholder="اكتب وصف الصورة أو الفيديو (مثلاً: غروب الشمس فوق بحيرة هادئة مع أشجار متوهجة)…">
+        <input type="text" id="mediaPromptIn" placeholder="اكتب وصف الصورة أو الفيديو (وللفيديو الصوتي اكتب نص التعليق بالعربي)…">
         <label class="toggle-row">
-          <span>🖥️ افتح النتيجة تلقائيًا في الشاشة المنبثقة على الكمبيوتر</span>
+          <span>🖥️ افتح النتيجة تلقائيًا في الشاشة المنبثقة (محرر الطبقات) على الكمبيوتر</span>
           <input type="checkbox" id="mediaPopupChk" checked>
         </label>
         <button id="mediaGenBtn" onclick="generateMediaNow()">✨ توليد وعرض الآن</button>
+        <button class="sec" onclick="openReferenceFolderNow('all')">📂 فتح مجلد الـ Reference على الكمبيوتر</button>
         <div class="note-msg" id="mediaStatusMsg"></div>
       </div>
     </div>
@@ -875,6 +914,90 @@ function onInputKey(e){
 function togglePlusSheet(){ document.getElementById("plusSheet").classList.toggle("hidden"); }
 function closePlusSheet(){ document.getElementById("plusSheet").classList.add("hidden"); }
 
+async function openLibsAndCoherence(){
+  closePlusSheet();
+  document.getElementById("libsModal").classList.remove("hidden");
+  await Promise.all([runCoherenceCheckNow(), refreshReferenceStatus()]);
+}
+function closeLibsModal(){ document.getElementById("libsModal").classList.add("hidden"); }
+
+async function runCoherenceCheckNow(){
+  const box = document.getElementById("coherenceBox");
+  box.textContent = "⏳ جاري فحص الترابط بين العقل والمكتبات والمهارات والأدوات…";
+  try{
+    const r = await fetchT(apiUrl("/api/system/coherence"), {headers: hdrs(), cache:"no-store"}, 15000);
+    if (!r.ok){ box.textContent = "⚠️ أعد تشغيل AmrAI على الكمبيوتر لتفعيل فحص الترابط الجديد."; return; }
+    const d = await r.json();
+    box.textContent = `النتيجة: ${d.passed}/${d.total} (${d.duration_ms}ms)\n` + (d.summary_ar || "");
+  }catch(e){ box.textContent = "❌ تعذّر الاتصال."; }
+}
+
+async function refreshReferenceStatus(){
+  const box = document.getElementById("refVaultInfo");
+  try{
+    const r = await fetchT(apiUrl("/api/reference/status"), {headers: hdrs(), cache:"no-store"}, 10000);
+    if (r.ok){ const d = await r.json(); box.textContent = d.guidance_ar || ""; }
+  }catch(e){}
+}
+
+async function openReferenceFolderNow(kind){
+  try{
+    const r = await fetchT(apiUrl("/api/reference/open"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({kind: kind || "all"})
+    }, 10000);
+    const d = await r.json();
+    const el = document.getElementById("refActionMsg") || document.getElementById("mediaStatusMsg");
+    if (el) el.textContent = d.message || "تم";
+  }catch(e){}
+}
+
+async function importToReferenceNow(){
+  const src = document.getElementById("refImportIn").value.trim();
+  const msg = document.getElementById("refActionMsg");
+  if (!src){ msg.textContent = "⚠️ اكتب اسم أو مسار الملف أولًا."; return; }
+  msg.textContent = "⏳ جاري النسخ إلى مجلد الـ Reference…";
+  try{
+    const r = await fetchT(apiUrl("/api/reference/import"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({src_path: src, kind: "auto", move: false})
+    }, 12000);
+    const d = await r.json();
+    msg.textContent = d.ok ? d.message : ("❌ " + (d.error || "فشل"));
+    if (d.ok){ document.getElementById("refImportIn").value = ""; await refreshReferenceStatus(); }
+  }catch(e){ msg.textContent = "❌ تعذّر الاتصال."; }
+}
+
+async function searchLibraryNow(){
+  const q = document.getElementById("libQueryIn").value.trim();
+  const box = document.getElementById("libResultBox");
+  if (!q){ box.textContent = "⚠️ اكتب اسم المكتبة أو مجال البحث أولًا."; return; }
+  box.textContent = "🔍 جاري البحث المباشر في GitHub و PyPI…";
+  try{
+    const r = await fetchT(apiUrl("/api/libraries/search"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({query: q})
+    }, 15000);
+    const d = await r.json();
+    const lines = [];
+    if (d.pypi) lines.push(`📦 PyPI: ${d.pypi.name} (${d.pypi.version}) — ${d.pypi.summary}`);
+    for (const g of (d.github || []).slice(0, 4)) lines.push(`🐙 GitHub: ${g.full_name} (★${g.stars}) — ${g.description}\n   ${g.url}`);
+    box.textContent = lines.length ? lines.join("\n") : "لم أجد مكتبة مطابقة بهذا الاسم الدقيق على PyPI أو GitHub.";
+  }catch(e){ box.textContent = "❌ تعذّر البحث."; }
+}
+
+async function installLibraryNow(){
+  const target = document.getElementById("libQueryIn").value.trim();
+  const box = document.getElementById("libResultBox");
+  if (!target){ box.textContent = "⚠️ اكتب اسم المكتبة أو رابط GitHub أولًا."; return; }
+  box.textContent = "⬇️ جاري تثبيت وربط المكتبة داخل بيئة AmrAI…";
+  try{
+    const r = await fetchT(apiUrl("/api/libraries/install"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({target})
+    }, 60000);
+    const d = await r.json();
+    box.textContent = d.ok ? d.message : ("❌ " + (d.error || "فشل التثبيت"));
+    if (d.ok) await runCoherenceCheckNow();
+  }catch(e){ box.textContent = "❌ انتهت مهلة التثبيت أو انقطع الاتصال."; }
+}
+
 async function openMediaStudio(){
   closePlusSheet();
   document.getElementById("mediaModal").classList.remove("hidden");
@@ -927,7 +1050,7 @@ async function generateMediaNow(){
       msg.textContent = d.message || "✅ تم التوليد بنجاح!";
       const pbox = document.getElementById("mediaPreviewBox");
       const url = apiUrl(d.file_url || ("/api/media/file/" + encodeURIComponent(d.item.filename)));
-      pbox.innerHTML = kind === "video"
+      pbox.innerHTML = (kind === "video" || kind === "narrated_video")
         ? `<video controls autoplay playsinline style="width:100%;max-height:280px;border-radius:12px;background:#000" src="${url}"></video>`
         : `<img class="shot-thumb" src="${url}" onclick="openLightbox(this.src)">`;
       await refreshMediaGallery();
