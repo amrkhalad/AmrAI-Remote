@@ -287,6 +287,12 @@
     <button type="button">⚙️ الإعدادات</button>
   </div>
 
+  <!-- Pending Verified Restart Banner (shown ONLY when AmrAI generated & verified new code tools!) -->
+  <div class="offline-strip hidden" id="restartBanner" style="background:#3b2b09;border-color:#9e6a03;color:#fde68a" onclick="openCodeForge()">
+    <span id="restartBannerText">💻 تم توليد أكواد وأدوات جديدة — اضغط للفحص الشامل (6 بوابات) وتأكيد إعادة التشغيل</span>
+    <button type="button" style="background:#eab308;color:#111b21">💻 فحص وريستارت</button>
+  </div>
+
   <!-- Clean 2-Tab WhatsApp Switcher -->
   <nav class="wa-tabs">
     <button class="wa-tab active" id="tabMain" onclick="switchTab('main')">💬 الشات بتاعنا</button>
@@ -309,6 +315,7 @@
         <button class="danger hidden" id="evoStopBtn" onclick="stopEvolutionRoom()">⏸ إيقاف التطوير</button>
         <button class="sec" id="evoStepBtn" onclick="stepEvolutionRoom()">⏭ جولة نقاش الآن</button>
         <button class="sec" onclick="openSkillsInspector()">📚 المهارات والإثبات</button>
+        <button class="sec" onclick="openCodeForge()">💻 محرر الأكواد IDE</button>
         <button class="sec" id="evoClearBtn" onclick="clearEvolutionRoom()">🧹 تنظيف</button>
       </div>
       <div class="note-msg" id="evoStatusMsg" style="margin-top:2px;font-size:12px"></div>
@@ -328,6 +335,8 @@
 
   <!-- WhatsApp Plus Attachment Sheet -->
   <div class="plus-sheet hidden" id="plusSheet">
+    <button class="sheet-btn" onclick="openMediaStudio()">🎬 استوديو توليد الصور والفيديو (محلي + أونلاين + شاشة منبثقة)</button>
+    <button class="sheet-btn" onclick="openCodeForge()">💻 محرر الأكواد الذاتي (Code Forge IDE + فحص 6 بوابات + ريستارت)</button>
     <button class="sheet-btn" onclick="pickFile('execution_instructions', '*/*')">📄 رفع ملفات (PDF / Word / Excel / نصوص / كود)</button>
     <button class="sheet-btn" onclick="pickFile('reference_image', 'image/*')">🖼️ إرسال صورة (للرسم أو التحليل)</button>
     <button class="sheet-btn" onclick="requestLiveScreenshot()">📸 التقاط صورة حية لشاشة الكمبيوتر الآن</button>
@@ -355,6 +364,71 @@
     <!-- Morphing Mic / Send Button -->
     <button class="action-btn" id="mainActionBtn" title="تسجيل ريكورد أو إرسال" onclick="onMainActionClick()">🎙️</button>
   </footer>
+</div>
+
+<!-- Hybrid Local + Online Image & Video Studio Modal -->
+<div class="modal-bg hidden" id="mediaModal" onclick="if(event.target===this)closeMediaStudio()">
+  <div class="modal">
+    <div class="m-hdr">
+      <h2>🎬 استوديو الصور والفيديو (محلي + أونلاين)</h2>
+      <button class="icon-btn" onclick="closeMediaStudio()">✕</button>
+    </div>
+    <div class="sec-box">
+      <div class="f-stack">
+        <select id="mediaKindSel">
+          <option value="image">🖼️ توليد صورة HD (أونلاين + محرك محلي فوري)</option>
+          <option value="video">🎬 توليد فيديو MP4 متحرك (5 ثوانٍ محليًا + شاشة منبثقة)</option>
+        </select>
+        <input type="text" id="mediaPromptIn" placeholder="اكتب وصف الصورة أو الفيديو (مثلاً: غروب الشمس فوق بحيرة هادئة مع أشجار متوهجة)…">
+        <label class="toggle-row">
+          <span>🖥️ افتح النتيجة تلقائيًا في الشاشة المنبثقة على الكمبيوتر</span>
+          <input type="checkbox" id="mediaPopupChk" checked>
+        </label>
+        <button id="mediaGenBtn" onclick="generateMediaNow()">✨ توليد وعرض الآن</button>
+        <div class="note-msg" id="mediaStatusMsg"></div>
+      </div>
+    </div>
+    <div id="mediaPreviewBox" class="f-stack" style="margin-bottom:10px"></div>
+    <div class="sec-box">
+      <h4>📂 أحدث المخرجات المحفوظة</h4>
+      <div id="mediaGalleryList" class="f-stack"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Local Self-Coding IDE (Code Forge IDE) + 6-Gate Pre-Restart Check Modal -->
+<div class="modal-bg hidden" id="forgeModal" onclick="if(event.target===this)closeCodeForge()">
+  <div class="modal" style="max-width:640px">
+    <div class="m-hdr">
+      <h2>💻 محرر الأكواد الذاتي (Code Forge IDE)</h2>
+      <button class="icon-btn" onclick="closeCodeForge()">✕</button>
+    </div>
+    <div class="sec-box">
+      <h4>🤖 اطلب من AmrAI يكتب أداة بايثون لنفسه (بالعقل الأونلاين)</h4>
+      <div class="f-stack">
+        <input type="text" id="forgeGoalIn" placeholder="مثال: أداة تحلل مجلد التنزيلات وتصنف الملفات حسب النوع والحجم">
+        <button id="forgeGenBtn" onclick="forgeGenerateTool()">⚡ توليد + اختبار معزول + تفعيل فوري</button>
+        <div class="note-msg" id="forgeStatusMsg" style="white-space:pre-wrap"></div>
+      </div>
+    </div>
+    <div class="sec-box">
+      <h4>📝 محرر الكود المحلي (<span id="forgeCountLbl">0 أداة</span>)</h4>
+      <div class="f-stack">
+        <select id="forgeToolSel" onchange="onSelectForgeTool()"></select>
+        <input type="text" id="forgeFileIn" placeholder="اسم الملف مثل tool_my_helper.py" dir="ltr">
+        <textarea id="forgeCodeArea" rows="9" dir="ltr" style="width:100%;background:#0d1117;color:#e6edf3;border:1px solid #30363d;border-radius:10px;padding:8px;font-family:Consolas,monospace;font-size:12px"></textarea>
+        <button class="sec" onclick="forgeSaveCode()">💾 حفظ الكود + اختبار معزول + تفعيل</button>
+      </div>
+    </div>
+    <div class="sec-box">
+      <h4>🧪 فحص السلامة والارتباط قبل الريستارت (6 بوابات)</h4>
+      <div class="f-stack">
+        <button class="sec" id="forgeCheckBtn" onclick="forgeRunCheck()">🧪 تشغيل فحص الـ 6 بوابات الشامل الآن</button>
+        <div id="forgeGatesBox" style="font-size:12px;color:#cbd5e1;white-space:pre-wrap"></div>
+        <button class="danger" id="forgeRestartBtn" onclick="forgeConfirmRestart()">🔄 إعادة تشغيل AmrAI الآن لتثبيت وتفعيل الأكواد</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Skills & Proof-of-Learning Inspector Modal -->
@@ -800,6 +874,191 @@ function onInputKey(e){
 
 function togglePlusSheet(){ document.getElementById("plusSheet").classList.toggle("hidden"); }
 function closePlusSheet(){ document.getElementById("plusSheet").classList.add("hidden"); }
+
+async function openMediaStudio(){
+  closePlusSheet();
+  document.getElementById("mediaModal").classList.remove("hidden");
+  await refreshMediaGallery();
+}
+function closeMediaStudio(){ document.getElementById("mediaModal").classList.add("hidden"); }
+
+async function refreshMediaGallery(){
+  const box = document.getElementById("mediaGalleryList");
+  try{
+    const r = await fetchT(apiUrl("/api/media/list"), {headers: hdrs(), cache:"no-store"}, 10000);
+    if (!r.ok){ box.innerHTML = `<div style="font-size:12px;color:#fda4af">أعد تشغيل AmrAI على الكمبيوتر لتفعيل استوديو الوسائط.</div>`; return; }
+    const d = await r.json();
+    const items = Array.isArray(d.items) ? d.items : [];
+    if (!items.length){
+      box.innerHTML = `<div style="font-size:12px;color:var(--wa-mut)">لا توجد صور أو فيديوهات مولّدة بعد — جرّب توليد أول صورة أو فيديو أعلاه!</div>`;
+      return;
+    }
+    box.innerHTML = items.slice(0, 8).map(it => {
+      const url = apiUrl("/api/media/file/" + encodeURIComponent(it.filename));
+      const mediaEl = it.kind === "video"
+        ? `<video controls playsinline style="width:100%;max-height:220px;border-radius:10px;background:#000" src="${url}"></video>`
+        : `<img class="shot-thumb" style="margin-top:4px" src="${url}" onclick="openLightbox(this.src)">`;
+      return `<div style="background:#0e171c;border:1px solid #263842;border-radius:10px;padding:8px">
+        <div style="font-size:12px;color:#5eead4;font-weight:700">${it.kind==="video"?"🎬":"🖼️"} ${esc(it.prompt || it.filename)}</div>
+        <div style="font-size:11px;color:var(--wa-mut);margin:2px 0 6px">${esc(it.engine)} • ${it.width}×${it.height}</div>
+        ${mediaEl}
+      </div>`;
+    }).join("");
+  }catch(e){}
+}
+
+async function generateMediaNow(){
+  if (!SESSION_TOKEN){ openSettings(); return; }
+  const kind = document.getElementById("mediaKindSel").value;
+  const prompt = document.getElementById("mediaPromptIn").value.trim();
+  const open_popup = document.getElementById("mediaPopupChk").checked;
+  const msg = document.getElementById("mediaStatusMsg");
+  const btn = document.getElementById("mediaGenBtn");
+  if (!prompt){ msg.textContent = "⚠️ اكتب الوصف أولًا."; return; }
+  btn.disabled = true;
+  msg.textContent = kind === "video" ? "⏳ جاري توليد الفيديو MP4 محليًا (ثوانٍ معدودة)…" : "⏳ جاري توليد الصورة HD الآن…";
+  try{
+    const r = await fetchT(apiUrl("/api/media/generate"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}),
+      body: JSON.stringify({kind, prompt, open_popup})
+    }, 35000);
+    const d = await r.json();
+    if (d.ok){
+      msg.textContent = d.message || "✅ تم التوليد بنجاح!";
+      const pbox = document.getElementById("mediaPreviewBox");
+      const url = apiUrl(d.file_url || ("/api/media/file/" + encodeURIComponent(d.item.filename)));
+      pbox.innerHTML = kind === "video"
+        ? `<video controls autoplay playsinline style="width:100%;max-height:280px;border-radius:12px;background:#000" src="${url}"></video>`
+        : `<img class="shot-thumb" src="${url}" onclick="openLightbox(this.src)">`;
+      await refreshMediaGallery();
+    } else {
+      msg.textContent = "❌ " + (d.error || "تعذّر التوليد");
+    }
+  }catch(e){
+    msg.textContent = "❌ تعذّر الاتصال بالسيرفر (تأكد من إعادة تشغيل AmrAI لأحدث نسخة).";
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+let forgeToolsCache = [];
+async function openCodeForge(){
+  closePlusSheet();
+  document.getElementById("forgeModal").classList.remove("hidden");
+  await refreshForgeState();
+}
+function closeCodeForge(){ document.getElementById("forgeModal").classList.add("hidden"); }
+
+async function refreshForgeState(){
+  const msg = document.getElementById("forgeStatusMsg");
+  try{
+    const r = await fetchT(apiUrl("/api/forge/state"), {headers: hdrs(), cache:"no-store"}, 10000);
+    if (r.status === 404){ msg.textContent = "⚠️ أعد تشغيل AmrAI على الكمبيوتر لتفعيل محرر الأكواد Code Forge IDE."; return; }
+    const d = await r.json();
+    forgeToolsCache = Array.isArray(d.tools) ? d.tools : [];
+    document.getElementById("forgeCountLbl").textContent = `${forgeToolsCache.length} أداة مبرمجة • ${d.active_plugins_count||0} مُفعّلة`;
+    const sel = document.getElementById("forgeToolSel");
+    sel.innerHTML = `<option value="">— اختر أداة موجودة لتعديلها أو أنشئ جديدة —</option>` +
+      forgeToolsCache.map((t, i) => `<option value="${i}">${t.active?"✅":"⚠️"} ${esc(t.filename)} — ${esc(t.description)}</option>`).join("");
+    if (d.last_check && Array.isArray(d.last_check.gates)){
+      renderForgeGates(d.last_check);
+    }
+  }catch(e){
+    msg.textContent = "❌ تعذّر الاتصال بمحرر الأكواد.";
+  }
+}
+
+function onSelectForgeTool(){
+  const idx = document.getElementById("forgeToolSel").value;
+  if (idx === "" || !forgeToolsCache[idx]) return;
+  const t = forgeToolsCache[idx];
+  document.getElementById("forgeFileIn").value = t.filename;
+  document.getElementById("forgeCodeArea").value = t.code || "";
+}
+
+function renderForgeGates(rep){
+  const box = document.getElementById("forgeGatesBox");
+  if (!rep || !Array.isArray(rep.gates)) return;
+  box.textContent = `النتيجة: ${rep.passed_count}/${rep.total_gates} (${rep.duration_ms}ms)\n` +
+    rep.gates.map(g => `${g.ok?"✅":"❌"} بوابة ${g.gate} (${g.name}): ${g.detail}`).join("\n");
+}
+
+async function forgeGenerateTool(){
+  const goal = document.getElementById("forgeGoalIn").value.trim();
+  const msg = document.getElementById("forgeStatusMsg");
+  const btn = document.getElementById("forgeGenBtn");
+  if (!goal){ msg.textContent = "⚠️ اكتب وصف الأداة المطلوب توليدها أولًا."; return; }
+  btn.disabled = true;
+  msg.textContent = "⏳ العقل الأونلاين يكتب كود بايثون للأداة ويجرّبها في بيئة معزولة…";
+  try{
+    const r = await fetchT(apiUrl("/api/forge/generate"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({goal})
+    }, 35000);
+    const d = await r.json();
+    if (d.ok){
+      msg.textContent = d.message + (d.model ? ` (${d.model})` : "");
+      document.getElementById("forgeFileIn").value = d.filename || "";
+      document.getElementById("forgeCodeArea").value = d.code || "";
+      await refreshForgeState();
+    } else {
+      msg.textContent = "❌ " + (d.error || "فشل توليد الأداة");
+    }
+  }catch(e){
+    msg.textContent = "❌ تعذّر الوصول للسيرفر.";
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+async function forgeSaveCode(){
+  const filename = document.getElementById("forgeFileIn").value.trim() || "tool_custom.py";
+  const code = document.getElementById("forgeCodeArea").value;
+  const msg = document.getElementById("forgeStatusMsg");
+  msg.textContent = "⏳ جاري فحص AST والاختبار المعزول والتفعيل…";
+  try{
+    const r = await fetchT(apiUrl("/api/forge/save"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({filename, code})
+    }, 25000);
+    const d = await r.json();
+    msg.textContent = d.ok ? d.message : ("❌ " + (d.error || "فشل الحفظ"));
+    if (d.ok) await refreshForgeState();
+  }catch(e){
+    msg.textContent = "❌ تعذّر الحفظ.";
+  }
+}
+
+async function forgeRunCheck(){
+  const box = document.getElementById("forgeGatesBox");
+  const btn = document.getElementById("forgeCheckBtn");
+  btn.disabled = true;
+  box.textContent = "⏳ جاري فحص كل الأكواد والارتباطات والتوقيعات (6 بوابات)…";
+  try{
+    const r = await fetchT(apiUrl("/api/forge/check"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"}, 40000);
+    const d = await r.json();
+    renderForgeGates(d);
+  }catch(e){
+    box.textContent = "❌ تعذّر إكمال الفحص.";
+  }finally{
+    btn.disabled = false;
+  }
+}
+
+async function forgeConfirmRestart(){
+  if (!confirm("هل تريد تشغيل فحص الـ 6 بوابات ثم إعادة تشغيل AmrAI على الكمبيوتر لتثبيت وتفعيل كل الأكواد الجديدة؟")) return;
+  const box = document.getElementById("forgeGatesBox");
+  box.textContent = "⏳ جاري التحقق النهائي وإعادة تشغيل AmrAI بأمان…";
+  try{
+    const r = await fetchT(apiUrl("/api/forge/restart"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({confirmed: true})
+    }, 45000);
+    const d = await r.json();
+    if (d.check) renderForgeGates(d.check);
+    document.getElementById("forgeStatusMsg").textContent = d.ok ? d.message : ("❌ " + (d.error || "تم إلغاء الريستارت"));
+    if (d.ok) document.getElementById("restartBanner").classList.add("hidden");
+  }catch(e){
+    document.getElementById("forgeStatusMsg").textContent = "🔄 جاري إعادة التشغيل — سيعود الاتصال تلقائيًا خلال ثوانٍ!";
+  }
+}
 
 async function openSkillsInspector(){
   closePlusSheet();
@@ -1269,8 +1528,16 @@ async function pollMessages(){
       document.getElementById("onlineLearnChk").checked = d.online_learning_enabled;
     }
     if (d.learning){
+      const brainTag = d.dual_brain ? (" • " + d.dual_brain.label_ar) : "";
       document.getElementById("learnSummary").textContent =
-        `تفاعلات: ${d.learning.total_turns||0} • مهام: ${d.learning.tasks_completed||0} • قواعد: ${d.learning.rules_learned||0} • أونلاين→محلي: ${d.learning.online_distilled||0}`;
+        `تفاعلات: ${d.learning.total_turns||0} • مهام: ${d.learning.tasks_completed||0} • قواعد: ${d.learning.rules_learned||0} • أونلاين→محلي: ${d.learning.online_distilled||0}${brainTag}`;
+    }
+    const rb = document.getElementById("restartBanner");
+    if (rb){
+      rb.classList.toggle("hidden", !d.pending_restart);
+      if (d.pending_restart && d.pending_restart_reason){
+        document.getElementById("restartBannerText").textContent = d.pending_restart_reason;
+      }
     }
     if (activeTab === "evo") await pollEvolutionRoom();
   }catch(e){
