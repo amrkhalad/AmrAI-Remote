@@ -308,6 +308,7 @@
         <button id="evoStartBtn" onclick="startEvolutionRoom()">▶ جلسة نقاش طويلة</button>
         <button class="danger hidden" id="evoStopBtn" onclick="stopEvolutionRoom()">⏸ إيقاف التطوير</button>
         <button class="sec" id="evoStepBtn" onclick="stepEvolutionRoom()">⏭ جولة نقاش الآن</button>
+        <button class="sec" onclick="openSkillsInspector()">📚 المهارات والإثبات</button>
         <button class="sec" id="evoClearBtn" onclick="clearEvolutionRoom()">🧹 تنظيف</button>
       </div>
       <div class="note-msg" id="evoStatusMsg" style="margin-top:2px;font-size:12px"></div>
@@ -331,6 +332,7 @@
     <button class="sheet-btn" onclick="pickFile('reference_image', 'image/*')">🖼️ إرسال صورة (للرسم أو التحليل)</button>
     <button class="sheet-btn" onclick="requestLiveScreenshot()">📸 التقاط صورة حية لشاشة الكمبيوتر الآن</button>
     <button class="sheet-btn" onclick="openSettings('api')">🔑 إضافة API Key / AI Agent جديد</button>
+    <button class="sheet-btn" onclick="openSkillsInspector()">📚 فحص وإثبات المهارات اللي تعلّمها AmrAI</button>
     <button class="sheet-btn" onclick="sendQuick('إيه اللي اتعلمته مني لحد دلوقتي؟')">🧠 عرض ما تعلّمه AmrAI وتطوره المستمر</button>
   </div>
   <input type="file" id="hiddenFileInput" multiple class="hidden" onchange="uploadFiles(this.files)">
@@ -353,6 +355,18 @@
     <!-- Morphing Mic / Send Button -->
     <button class="action-btn" id="mainActionBtn" title="تسجيل ريكورد أو إرسال" onclick="onMainActionClick()">🎙️</button>
   </footer>
+</div>
+
+<!-- Skills & Proof-of-Learning Inspector Modal -->
+<div class="modal-bg hidden" id="skillsModal" onclick="if(event.target===this)closeSkillsInspector()">
+  <div class="modal">
+    <div class="m-hdr">
+      <h2>📚 المهارات المكتسبة وإثبات التعلّم</h2>
+      <button class="icon-btn" onclick="closeSkillsInspector()">✕</button>
+    </div>
+    <div style="font-size:12.5px;color:#cbd5e1;margin-bottom:10px" id="skillsSummaryHdr">جاري تحميل المهارات المحفوظة…</div>
+    <div id="skillsCardsList" class="f-stack"></div>
+  </div>
 </div>
 
 <!-- Settings Drawer Modal -->
@@ -785,7 +799,76 @@ function onInputKey(e){
 function togglePlusSheet(){ document.getElementById("plusSheet").classList.toggle("hidden"); }
 function closePlusSheet(){ document.getElementById("plusSheet").classList.add("hidden"); }
 
-function openSettings(focusSection){
+async function openSkillsInspector(){
+  closePlusSheet();
+  document.getElementById("skillsModal").classList.remove("hidden");
+  const hdr = document.getElementById("skillsSummaryHdr");
+  const box = document.getElementById("skillsCardsList");
+  hdr.textContent = "⏳ جاري فحص ملفات المهارات المكتسبة وإحصائيات استخدامها الفعلي…";
+  box.innerHTML = "";
+  try{
+    const r = await fetchT(apiUrl("/api/skills"), {headers: hdrs(), cache:"no-store"}, 10000);
+    if (r.status === 403){ hdr.textContent = "⚠️ اربط الهاتف أولًا من ⚙️ الإعدادات."; return; }
+    const d = await r.json();
+    const list = Array.isArray(d.skills) ? d.skills : [];
+    hdr.textContent = `✅ إجمالي المهارات الفعلية: ${d.total_skills||0} • مرات التفعيل الحقيقي في المهام: ${d.total_activations||0} • مُثبتة بالاختبار: ${d.verified_count||0}`;
+    if (!list.length){
+      box.innerHTML = `<div style="font-size:13px;color:var(--wa-mut)">لم تُبنَ مهارات بعد — شغّل جولة نقاش في «🧬 شات التطوير» وستظهر كل مهارة هنا مع خطواتها وإثباتها!</div>`;
+      return;
+    }
+    box.innerHTML = list.map(sk => {
+      const proofBadge = sk.verified_runs > 0
+        ? `<span style="color:#6ee7b7;font-weight:700">✅ مُثبتة ${sk.last_proof_pct}%</span>`
+        : `<span style="color:#94a3b8">⏳ لم تُختبر بعد</span>`;
+      return `
+        <div class="sec-box" style="margin-bottom:0">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <strong style="color:#5eead4;font-size:13.5px">🧠 ${esc(sk.name)}</strong>
+            <span style="font-size:11.5px;color:#cbd5e1">جولة #${sk.round||0} • استُخدمت ${sk.times_used||0}× • ${proofBadge}</span>
+          </div>
+          ${sk.topic ? `<div style="font-size:11.5px;color:var(--wa-mut);margin:4px 0">الموضوع: ${esc(sk.topic)}</div>` : ""}
+          <details style="margin:6px 0">
+            <summary style="cursor:pointer;font-size:12px;color:#38bdf8">📄 عرض خطوات المهارة الفعلية (${esc(sk.file)})</summary>
+            <div style="white-space:pre-wrap;font-size:12px;background:#0e171c;padding:8px;border-radius:8px;margin-top:6px;max-height:200px;overflow-y:auto">${esc(sk.workflow||"")}</div>
+          </details>
+          <button class="sec" id="vbtn_${esc(sk.id)}" onclick="verifySkillLive('${esc(sk.id).replace(/'/g,"&#39;")}')">🧪 اختبر المهارة عمليًا الآن</button>
+          <div class="note-msg" id="vres_${esc(sk.id)}" style="white-space:pre-wrap;font-size:12px">${sk.last_proof_summary ? ("آخر إثبات: " + esc(sk.last_proof_summary)) : ""}</div>
+        </div>`;
+    }).join("");
+  }catch(e){
+    hdr.textContent = "❌ تعذّر تحميل المهارات — تأكد من الاتصال بالجهاز.";
+  }
+}
+
+function closeSkillsInspector(){ document.getElementById("skillsModal").classList.add("hidden"); }
+
+async function verifySkillLive(skillId){
+  const btn = document.getElementById("vbtn_" + skillId);
+  const out = document.getElementById("vres_" + skillId);
+  if (btn) btn.disabled = true;
+  if (out){ out.style.color = "#fde68a"; out.textContent = "⏳ جاري اختبار تطبيقي حي للمهارة على AmrAI…"; }
+  try{
+    const r = await fetchT(apiUrl("/api/skills/verify"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({skill_id: skillId})
+    }, 25000);
+    const d = await r.json();
+    if (d.ok){
+      out.style.color = d.verified ? "#6ee7b7" : "#fca5a5";
+      out.textContent = `${d.verified ? "✅ إثبات ناجح!" : "⚠️ إثبات جزئي"} (نسبة تطبيق خطوات المهارة: ${d.proof_pct}% • ${d.latency_ms}ms)\n`
+        + (d.matched_terms && d.matched_terms.length ? `عناصر مطبّقة: ${d.matched_terms.slice(0,6).join("، ")}\n\n` : "\n")
+        + (d.reply || "");
+    } else {
+      out.style.color = "#fca5a5";
+      out.textContent = "❌ " + (d.error || "فشل الاختبار");
+    }
+  }catch(e){
+    if (out){ out.style.color = "#fca5a5"; out.textContent = "❌ تعذّر تشغيل الاختبار الحي — تحقق من الاتصال."; }
+  }finally{
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function openSettings(focusSection){
   closePlusSheet();
   document.getElementById("settingsModal").classList.remove("hidden");
   onPresetChange();
@@ -1121,6 +1204,9 @@ function renderMessages(messages){
       ? `<img class="shot-thumb" src="data:image/jpeg;base64,${m.screenshot_b64}" alt="صورة النتيجة" onclick="openLightbox(this.src)">`
       : "";
     let learnHtml = m.rule_saved ? `<div class="learn-note">🧠 تم الحفظ في بيانات التطوير: «${esc(m.rule_saved)}»</div>` : "";
+    let skillsHtml = (!isUser && Array.isArray(m.skills_used) && m.skills_used.length)
+      ? `<div class="learn-note" style="color:#6ee7b7">🎯 طبّق مهارات مكتسبة: ${m.skills_used.map(s => esc(s)).join(" • ")}</div>`
+      : "";
     let sugsHtml = (!isUser && Array.isArray(m.suggestions) && m.suggestions.length && m.status !== "running")
       ? `<div class="sugs">${m.suggestions.map(s => `<button class="sug" onclick="sendQuick('${esc(s).replace(/'/g,"&#39;")}')">💡 ${esc(s)}</button>`).join("")}</div>`
       : "";
@@ -1133,6 +1219,7 @@ function renderMessages(messages){
           ${attsHtml}
           ${taskHtml}
           ${shotHtml}
+          ${skillsHtml}
           ${learnHtml}
           ${sugsHtml}
           <div class="b-foot"><span>${tStr}</span>${isUser ? `<span class="ticks">✓✓</span>` : ""}</div>
