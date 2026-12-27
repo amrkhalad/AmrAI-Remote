@@ -1,0 +1,8 @@
+{
+  "endpoint": "",
+  "device": "LAPTOP-77KRREEM",
+  "build_id": "AmrAI-13-v32-20261227",
+  "updated_utc": "2026-12-27T15:23:17Z",
+  "online": false,
+  "note": "Public tunnel endpoint only. Pairing code and revocable session token are required to control PC."
+}
