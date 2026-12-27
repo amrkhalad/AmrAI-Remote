@@ -124,6 +124,19 @@
   }
   .sug:hover{background:rgba(0,168,132,.25)}
 
+  /* 1-Tap Auto-Generated Smart Shortcuts Strip above WhatsApp Input */
+  .shortcuts-bar{
+    flex:0 0 auto;display:flex;gap:6px;overflow-x:auto;padding:6px 10px 4px;
+    background:#131f26;border-top:1px solid #1e2d36;scrollbar-width:none;
+  }
+  .shortcuts-bar::-webkit-scrollbar{display:none}
+  .sc-pill{
+    flex:0 0 auto;background:#1e2f38;color:#d1fae5;border:1px solid #2b444f;border-radius:999px;
+    padding:5px 11px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;
+  }
+  .sc-pill:hover{border-color:var(--wa-green);background:#233a45}
+  .sc-pill.auto{border-color:#00a884;background:rgba(0,168,132,.16)}
+
   /* Pending Attachments Strip above Input */
   .pending-atts{
     flex:0 0 auto;display:flex;flex-wrap:wrap;gap:6px;padding:6px 12px;background:#162229;
@@ -244,6 +257,9 @@
 
   <!-- 2) WhatsApp Chat Messages Feed -->
   <main class="wa-messages" id="chatFeed" onclick="closePlusSheet()"></main>
+
+  <!-- 1-Tap Auto-Generated Smart Shortcuts Bar -->
+  <div class="shortcuts-bar hidden" id="shortcutsBar"></div>
 
   <!-- Pending Uploaded Files Preview -->
   <div class="pending-atts hidden" id="pendingAtts"></div>
@@ -578,6 +594,19 @@ async function pairDevice(){
   }
 }
 
+function renderShortcuts(list){
+  const bar = document.getElementById("shortcutsBar");
+  if (!Array.isArray(list) || !list.length){
+    bar.classList.add("hidden");
+    bar.innerHTML = "";
+    return;
+  }
+  bar.classList.remove("hidden");
+  bar.innerHTML = list.map(s =>
+    `<button class="sc-pill ${s.auto ? "auto" : ""}" onclick="sendQuick('${esc(s.command).replace(/'/g,"&#39;")}')">${esc(s.icon || "⚡")} ${esc(s.label)}</button>`
+  ).join("");
+}
+
 function renderProviders(list){
   const box = document.getElementById("provList");
   if (!Array.isArray(list) || !list.length){
@@ -736,6 +765,7 @@ async function pollMessages(){
     setHeaderState(true, Boolean(d.typing));
     if (Array.isArray(d.messages)) renderMessages(d.messages);
     if (d.providers) renderProviders(d.providers);
+    if (d.shortcuts) renderShortcuts(d.shortcuts);
     if (typeof d.online_learning_enabled === "boolean"){
       document.getElementById("onlineLearnChk").checked = d.online_learning_enabled;
     }
