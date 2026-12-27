@@ -926,7 +926,7 @@ async function initApp(){
   updateMainButton();
   updateSavedDeviceBanner();
   await pollMessages();
-  setInterval(pollMessages, 2200);
+  setInterval(pollMessages, 3000);
   // Seamless instant auto-reconnect whenever phone wakes up or network returns!
   window.addEventListener("online", async () => {
     await autoDiscoverEndpoint(false, true);
@@ -1126,13 +1126,13 @@ async function pollMessages(){
   pollInFlight = true;
   try{
     if (!SESSION_TOKEN){
-      const rh = await fetchT(apiUrl("/api/health"), {cache:"no-store"}, 6000);
+      const rh = await fetchT(apiUrl("/api/health?t=" + Date.now()), {cache:"no-store"}, 10000);
       if (!rh.ok) throw new Error("offline");
       offlineStrikes = 0;
       setHeaderState(false, false, "الجهاز متاح — افتح ⚙️ الإعدادات وأدخل الرمز الثابت مرة واحدة لحفظ هذا الجهاز");
       return;
     }
-    const r = await fetchT(apiUrl("/api/chat/messages"), {headers: hdrs(), cache:"no-store"}, 8000);
+    const r = await fetchT(apiUrl("/api/chat/messages"), {headers: hdrs(), cache:"no-store"}, 14000);
     if (r.status === 403){
       // Never lose saved token on a transient glitch; ask user only when PC truly rejected it
       setHeaderState(false, false, "الجلسة تحتاج تفعيل — افتح ⚙️ الإعدادات وأدخل الرمز الثابت لحفظ الجهاز");
@@ -1156,7 +1156,7 @@ async function pollMessages(){
     if (activeTab === "evo") await pollEvolutionRoom();
   }catch(e){
     offlineStrikes++;
-    if (wasOnline && offlineStrikes <= 3){
+    if (wasOnline && offlineStrikes <= 4){
       // Seamless auto-reconnect without kicking the user out or showing an offline alarm!
       setHeaderState(false, false, "", true);
       await autoDiscoverEndpoint(false, true);
