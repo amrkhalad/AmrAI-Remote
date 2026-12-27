@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#0b1220">
+<link rel="manifest" href="manifest.json">
+<title>AmrAI Remote Control • تحكم من الهاتف والويب</title>
+<style>
+  :root{
+    --bg:#09101d;--card:#111b2e;--card2:#0d1627;--bd:#223352;--txt:#eaf2ff;--mut:#94a3b8;
+    --acc:#5eead4;--blue:#38bdf8;--red:#f43f5e;--ok:#34d399;--warn:#f59e0b;--vio:#a78bfa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:'Segoe UI',Tahoma,system-ui,sans-serif;line-height:1.45}
+  .top{
+    position:sticky;top:0;z-index:30;display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+    justify-content:space-between;background:rgba(11,19,35,.95);backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--bd);padding:10px 14px;
+  }
+  .pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+  .brand{font-weight:800;color:var(--acc);font-size:15px;letter-spacing:.2px}
+  .pill{font-size:12px;padding:4px 10px;border-radius:999px;background:#16233d;border:1px solid var(--bd);white-space:nowrap}
+  .pill.ok{border-color:#065f46;color:#6ee7b7;background:#07241e}
+  .pill.bad{border-color:#881337;color:#fda4af;background:#2a0b15}
+  .pill.warn{border-color:#78350f;color:#fcd34d;background:#261808}
+  .stop-btn{
+    background:linear-gradient(135deg,#f43f5e,#be123c);color:#fff;border:none;border-radius:12px;
+    padding:10px 16px;font-weight:800;cursor:pointer;font-size:14px;box-shadow:0 4px 14px rgba(244,63,94,.35);
+  }
+  .stop-btn:active{transform:scale(.97)}
+  .wrap{max-width:1180px;margin:14px auto 40px;padding:0 12px;display:grid;grid-template-columns:1.2fr 1fr;gap:14px}
+  @media(max-width:860px){.wrap{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:12px}
+  h3{margin:0 0 10px;color:var(--acc);font-size:15px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  textarea,select,input[type=text],input[type=url],input[type=password]{
+    width:100%;background:#0a1324;color:var(--txt);border:1px solid #2b3f63;border-radius:12px;
+    padding:11px 12px;font-family:inherit;font-size:14px;outline:none;
+  }
+  textarea:focus,input:focus,select:focus{border-color:var(--acc)}
+  .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center}
+  button{
+    background:var(--acc);color:#04242a;border:none;border-radius:11px;padding:9px 14px;
+    font-weight:700;cursor:pointer;font-size:13px;transition:opacity .15s,transform .1s;
+  }
+  button:hover{opacity:.92} button:active{transform:scale(.98)}
+  button.sec{background:#1b2b47;color:var(--txt);border:1px solid #2e4266}
+  button.blue{background:var(--blue);color:#062336}
+  button.vio{background:var(--vio);color:#170a33}
+  button.danger{background:#7f1d32;color:#ffe4e6}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .chip{background:#132038;color:#cbd5e1;border:1px solid #294066;border-radius:999px;padding:5px 11px;font-size:12px;cursor:pointer}
+  .chip:hover{border-color:var(--acc);color:var(--acc)}
+
+  /* Progress & Verification Dashboard */
+  .prog-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+  .prog-pct{font-size:26px;font-weight:900;color:var(--acc);font-variant-numeric:tabular-nums}
+  .prog-track{height:14px;background:#0a1324;border:1px solid var(--bd);border-radius:999px;overflow:hidden}
+  .prog-fill{height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#5eead4,#34d399);transition:width .35s ease;border-radius:999px}
+  .prog-fill.fail{background:linear-gradient(90deg,#f43f5e,#fb7185)}
+  .prog-fill.cancel{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+  .badges{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+  .badge{font-size:12px;font-weight:700;padding:4px 10px;border-radius:8px;background:#16233d;border:1px solid var(--bd)}
+  .badge.done,.badge.verified{background:#062e23;border-color:#10b981;color:#6ee7b7}
+  .badge.running,.badge.executing,.badge.verifying{background:#08273e;border-color:#38bdf8;color:#7dd3fc}
+  .badge.partial{background:#2d1d06;border-color:#f59e0b;color:#fde68a}
+  .badge.failed,.badge.unverified{background:#2f0a17;border-color:#f43f5e;color:#fda4af}
+  .steps{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:6px;max-height:250px;overflow:auto}
+  .step{display:flex;gap:8px;align-items:flex-start;background:var(--card2);border:1px solid #1e2e4a;border-radius:10px;padding:8px 10px;font-size:13px}
+  .step .ico{font-size:15px;line-height:1.2}
+  .step .meta{color:var(--mut);font-size:11px;margin-top:2px}
+  .checks{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+  .chk{font-size:12px;padding:7px 10px;border-radius:9px;background:#0a1524;border:1px solid #1f3354}
+  .chk.ok{border-color:#065f46;color:#a7f3d0}
+  .chk.no{border-color:#881337;color:#fecdd3}
+
+  /* File Upload Zone */
+  .dropzone{
+    border:2px dashed #2e4873;border-radius:12px;padding:14px;text-align:center;
+    background:#0a1324;cursor:pointer;transition:border-color .15s;margin-top:8px;
+  }
+  .dropzone:hover,.dropzone.over{border-color:var(--acc);background:#0d1a30}
+  .thumbs{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .thumb{background:#0b1426;border:1px solid var(--bd);border-radius:10px;padding:8px 10px;font-size:12px;display:flex;align-items:center;gap:8px}
+  .thumb button{padding:3px 7px;font-size:11px;border-radius:7px}
+
+  pre{white-space:pre-wrap;word-break:break-word;background:#09111f;border:1px solid var(--bd);border-radius:10px;padding:10px;font-size:12.5px;max-height:260px;overflow:auto;color:#dbeafe;margin:8px 0 0}
+  .pair-box{background:linear-gradient(135deg,#10203a,#0e182c);border:1px solid #2e4c7a}
+  .hidden{display:none!important}
+  .shot-img{width:100%;border-radius:10px;border:1px solid var(--bd);margin-top:8px;display:none}
+  .hist-item{background:#0b1426;border:1px solid #1d2f4d;border-radius:10px;padding:8px 10px;margin-top:6px;font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="pills">
+    <span class="brand">✦ AmrAI Remote</span>
+    <span class="pill" id="pDevice">الجهاز: __DEVICE_NAME__</span>
+    <span class="pill warn" id="pConn">⏳ جاري فحص الاتصال…</span>
+    <select id="modeSel" style="width:auto;padding:5px 10px;font-size:12px" onchange="setMode(this.value)">
+      <option value="focus">🔇 تركيز (تنفيذ صامت)</option>
+      <option value="study">📚 دراسة (شرح فقط)</option>
+      <option value="chat">💬 محادثة (هاي)</option>
+      <option value="observe">👁️ راقب فقط (بلا إدخال)</option>
+    </select>
+    <button class="sec" style="padding:5px 10px;font-size:12px" onclick="togglePairCard()">🔗 إعداد الربط</button>
+  </div>
+  <button class="stop-btn" onclick="stopNow()">🛑 إيقاف فوري</button>
+</div>
+
+<div class="wrap">
+  <!-- LEFT COLUMN: Pair + Command + Upload -->
+  <div>
+    <!-- Remote Pairing Card (Shown automatically on phone / GitHub Pages until paired!) -->
+    <div class="card pair-box" id="pairCard">
+      <h3>🔗 ربط الهاتف بالجهاز عبر الإنترنت (بدون مايك)</h3>
+      <div style="font-size:12.5px;color:var(--mut);margin-bottom:8px">
+        طول ما جهاز الكمبيوتر متصل بالإنترنت ومشغّل AmrAI، ادخل رابط الجهاز (أو يُجلب تلقائيًا من GitHub) ورمز الاقتران المكوّن من 6 أرقام لمرة واحدة.
+      </div>
+      <div class="row">
+        <input type="url" id="endpointInput" placeholder="رابط الجهاز المشفّر: https://xxxx.trycloudflare.com" dir="ltr">
+      </div>
+      <div class="row">
+        <input type="text" id="pairCodeInput" placeholder="رمز الاقتران (6 أرقام من شاشة الكمبيوتر)" inputmode="numeric" maxlength="10" style="flex:1">
+        <button onclick="pairDevice()">🔐 ربط الجهاز الآن</button>
+        <button class="sec" onclick="autoDiscoverEndpoint()">🔄 جلب تلقائي</button>
+      </div>
+      <div id="pairMsg" style="margin-top:8px;font-size:12.5px;color:var(--acc)"></div>
+    </div>
+
+    <!-- Command Card -->
+    <div class="card">
+      <h3>⌨️ إرسال أمر للجهاز (من التليفون أو المتصفح بدون كلام)</h3>
+      <textarea id="cmdBox" rows="3" placeholder="اكتب أي أمر للجهاز… مثال: اقرأ الملف المرفوع ونفّذ كل المطلوب فيه خطوة بخطوة"></textarea>
+      <div class="chips">
+        <span class="chip" onclick="fillCmd('اقرأ الملف المرفوع ونفّذ المطلوب فيه خطوة بخطوة')">📄 نفّذ المطلوب في الملف</span>
+        <span class="chip" onclick="fillCmd('لخّص الملف المرفوع وأعطني أهم النقاط')">📝 لخّص الملف</span>
+        <span class="chip" onclick="fillCmd('ارسم الصورة المرفوعة في الرسام بدقة')">🎨 ارسم الصورة في الرسام</span>
+        <span class="chip" onclick="fillCmd('وصلت لفين؟')">📊 وصلت لفين؟</span>
+      </div>
+      <div class="row">
+        <button onclick="sendCmd('execute')">▶ نفّذ الآن</button>
+        <button class="blue" onclick="sendCmd('replace')">🔄 استبدل المهمة الحالية</button>
+        <button class="sec" onclick="sendCmd('append')">➕ أضف بعد الحالية</button>
+        <button class="sec" onclick="sendCmd('read_only')">👁️ اقرأ فقط</button>
+      </div>
+      <div id="cmdStatus" style="margin-top:8px;font-size:13px;color:var(--ok)"></div>
+    </div>
+
+    <!-- Multi-File Upload Card -->
+    <div class="card">
+      <h3>📎 رفع ملفات للجهاز (PDF / Word / Excel / نصوص / كود / صور)</h3>
+      <div class="row" style="margin-top:0">
+        <select id="attRole" style="flex:1">
+          <option value="execution_instructions">⚙️ ملف تعليمات/مهام للتنفيذ الفعلي</option>
+          <option value="reference_image">🎨 صورة مرجعية للرسم أو التحليل</option>
+          <option value="summarize_doc">📖 مستند للقراءة والتلخيص فقط</option>
+        </select>
+      </div>
+      <div class="dropzone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+        <strong>📤 اضغط لاختيار ملف أو اسحبه هنا</strong>
+        <div style="font-size:12px;color:var(--mut);margin-top:4px">يدعم: TXT, MD, PDF, DOCX, XLSX, CSV, JSON, PY, JS, HTML, PNG, JPG, WEBP (حتى 15MB) • الرفع لا يبدأ التنفيذ تلقائيًا</div>
+        <input type="file" id="fileInput" multiple style="display:none" onchange="uploadFiles(this.files)">
+      </div>
+      <div class="thumbs" id="attList"></div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN: Live Execution Progress, Steps, Verification & Output -->
+  <div>
+    <div class="card">
+      <h3>
+        <span>📊 متابعة التنفيذ والتحقق المباشر</span>
+        <span class="pill" id="pRev" style="font-size:11px">تحديث حي</span>
+      </h3>
+      <div class="prog-head">
+        <div style="font-size:13.5px;font-weight:700" id="curStepTitle">جاهز لاستلام أوامرك من الهاتف ✓</div>
+        <div class="prog-pct" id="progPct">0%</div>
+      </div>
+      <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+
+      <div class="badges">
+        <span class="badge" id="bStatus">الحالة: جاهز</span>
+        <span class="badge" id="bPhase">المرحلة: انتظار</span>
+        <span class="badge" id="bVerify">التحقق: بانتظار مهمة</span>
+      </div>
+
+      <div style="font-size:12px;color:var(--mut);margin-top:8px">خطوات التنفيذ:</div>
+      <ul class="steps" id="stepsList">
+        <li class="step"><span class="ico">✨</span><div>ارفع ملفًا أو اكتب أمرًا واضغط «نفّذ الآن» لمتابعة النسبة والخطوات والتحقق لحظة بلحظة.</div></li>
+      </ul>
+
+      <div style="font-size:12px;color:var(--mut);margin-top:10px">فحوصات التحقق (Verification):</div>
+      <div class="checks" id="checksList"></div>
+
+      <div style="font-size:12px;color:var(--mut);margin-top:10px">النتيجة النهائية / المخرجات:</div>
+      <pre id="taskOut">الميكروفون مغلق بالكامل — التحكم بالكتابة والملفات جاهز.</pre>
+    </div>
+
+    <div class="card">
+      <h3>
+        <span>🖥️ معاينة شاشة الكمبيوتر وسجل المهام</span>
+        <button class="vio" style="padding:5px 10px;font-size:12px" onclick="takePcSnapshot()">📸 لقطة شاشة</button>
+      </h3>
+      <img id="pcShotImg" class="shot-img" alt="لقطة حية من شاشة الكمبيوتر">
+      <div class="row">
+        <button class="sec" onclick="startBrowserShare()">🌐 مشاركة تبويب محلي</button>
+        <button class="danger" onclick="disconnectSession()">🔌 فصل الجلسة</button>
+      </div>
+      <div id="histBox" style="margin-top:10px"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const INJECTED_TOKEN = "__AMRAI_PORTAL_TOKEN__";
+const INJECTED_DEVICE = "__DEVICE_NAME__";
+const isTemplatePlaceholder = (v) => !v || v.startsWith("__AMRAI_") || v.startsWith("__DEVICE_");
+
+let API_BASE = "";
+let SESSION_TOKEN = "";
+let attachedFiles = []; // [{id, filename, size_bytes, role}]
+let onlineOk = false;
+let pollTimer = null;
+
+function cleanBase(u){
+  return String(u || "").trim().replace(/\/+$/, "");
+}
+
+function apiUrl(path){
+  return (API_BASE ? API_BASE : "") + path;
+}
+
+function hdrs(extra){
+  const h = Object.assign({}, extra || {});
+  if (SESSION_TOKEN) h["X-AmrAI-Session"] = SESSION_TOKEN;
+  return h;
+}
+
+function fillCmd(txt){
+  document.getElementById("cmdBox").value = txt;
+  document.getElementById("cmdBox").focus();
+}
+
+function togglePairCard(){
+  document.getElementById("pairCard").classList.toggle("hidden");
+}
+
+function saveConfig(){
+  try{
+    if (API_BASE) localStorage.setItem("amrai_endpoint", API_BASE);
+    if (SESSION_TOKEN) localStorage.setItem("amrai_session_token", SESSION_TOKEN);
+  }catch(e){}
+}
+
+async function autoDiscoverEndpoint(){
+  const msg = document.getElementById("pairMsg");
+  // 1) Check URL hash (#endpoint=https://...)
+  try{
+    const m = location.hash.match(/endpoint=([^&]+)/);
+    if (m && m[1]){
+      const ep = cleanBase(decodeURIComponent(m[1]));
+      if (ep){
+        API_BASE = ep;
+        document.getElementById("endpointInput").value = ep;
+        saveConfig();
+        msg.textContent = "✓ تم استلام رابط الجهاز من الرابط المباشر.";
+        return ep;
+      }
+    }
+  }catch(e){}
+
+  // 2) If hosted on GitHub Pages (or remote static host), fetch ./connection.json!
+  const isLocalHost = (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+  if (!isLocalHost && location.protocol.startsWith("http")){
+    try{
+      const r = await fetch("./connection.json?t=" + Date.now(), {cache:"no-store"});
+      if (r.ok){
+        const j = await r.json();
+        if (j && j.endpoint){
+          API_BASE = cleanBase(j.endpoint);
+          document.getElementById("endpointInput").value = API_BASE;
+          if (j.device) document.getElementById("pDevice").textContent = "الجهاز: " + j.device;
+          saveConfig();
+          msg.textContent = j.online ? "✓ تم جلب رابط جهازك الحي تلقائيًا من GitHub!" : "⚠️ الجهاز سجل آخر خروج له — انتظر اتصاله بالإنترنت.";
+          return API_BASE;
+        }
+      }
+    }catch(e){}
+  }
+
+  // 3) Saved localStorage endpoint
+  try{
+    const saved = cleanBase(localStorage.getItem("amrai_endpoint") || "");
+    if (saved){
+      API_BASE = saved;
+      document.getElementById("endpointInput").value = saved;
+      return saved;
+    }
+  }catch(e){}
+  return API_BASE;
+}
+
+async function initPortal(){
+  const isLocalHost = (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+  if (!isTemplatePlaceholder(INJECTED_DEVICE)){
+    document.getElementById("pDevice").textContent = "الجهاز: " + INJECTED_DEVICE;
+  }
+  if (!isTemplatePlaceholder(INJECTED_TOKEN) && isLocalHost){
+    SESSION_TOKEN = INJECTED_TOKEN;
+    API_BASE = "";
+    document.getElementById("pairCard").classList.add("hidden");
+  } else {
+    try{
+      SESSION_TOKEN = localStorage.getItem("amrai_session_token") || "";
+    }catch(e){}
+    if (location.hostname.endsWith(".trycloudflare.com") || location.hostname.endsWith(".cfargotunnel.com") || location.hostname.endsWith(".lhr.life")){
+      API_BASE = "";
+      document.getElementById("endpointInput").value = location.origin;
+    } else {
+      await autoDiscoverEndpoint();
+    }
+    if (SESSION_TOKEN) {
+      document.getElementById("pairCard").classList.add("hidden");
+    }
+  }
+  await checkHealthAndState();
+  pollTimer = setInterval(checkHealthAndState, 1600);
+}
+
+async function pairDevice(){
+  const epInput = cleanBase(document.getElementById("endpointInput").value);
+  const code = document.getElementById("pairCodeInput").value.trim();
+  const msg = document.getElementById("pairMsg");
+  if (epInput && epInput !== location.origin) API_BASE = epInput;
+  if (!code){
+    msg.textContent = "⚠️ أدخل رمز الاقتران المكوّن من 6 أرقام من شاشة الكمبيوتر.";
+    return;
+  }
+  msg.textContent = "⏳ جاري التحقق والربط الآمن…";
+  try{
+    const r = await fetch(apiUrl("/api/pair"), {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({code})
+    });
+    const d = await r.json();
+    if (d.ok && d.token){
+      SESSION_TOKEN = d.token;
+      saveConfig();
+      if (d.device) document.getElementById("pDevice").textContent = "الجهاز: " + d.device;
+      msg.textContent = "✅ تم ربط هاتفك بالجهاز بنجاح!";
+      document.getElementById("pairCodeInput").value = "";
+      setTimeout(() => document.getElementById("pairCard").classList.add("hidden"), 900);
+      await checkHealthAndState();
+    } else {
+      msg.textContent = "❌ " + (d.error || "رمز غير صالح");
+    }
+  }catch(e){
+    msg.textContent = "❌ تعذّر الوصول للجهاز — تأكد أن AmrAI شغال والكمبيوتر متصل بالإنترنت وراجع الرابط.";
+  }
+}
+
+function statusArabic(st){
+  const m = {
+    queued:"في الانتظار", running:"جاري التنفيذ", verifying:"جاري التحقق",
+    done:"تم التنفيذ ✓", partial:"تنفيذ جزئي", failed:"فشل التنفيذ", cancelled:"تم الإيقاف"
+  };
+  return m[st] || st || "جاهز";
+}
+function phaseArabic(ph){
+  const m = {
+    queued:"في الانتظار", reading_files:"قراءة الملفات", planning:"التخطيط",
+    executing:"التنفيذ الفعلي", verifying:"التحقق من النتيجة", done:"مكتمل", failed:"خطأ", cancelled:"موقوف"
+  };
+  return m[ph] || ph || "انتظار";
+}
+function verifyArabic(v){
+  const m = {
+    pending:"بانتظار التحقق", verified:"تم التحقق بنجاح ✓", already_satisfied:"متحقق مسبقًا ✓",
+    partial:"تحقق جزئي", unverified:"لم يتم التحقق", inconclusive:"غير حاسم", cancelled:"ملغي"
+  };
+  return m[v] || v || "بانتظار مهمة";
+}
+
+function renderTask(task, history){
+  const fill = document.getElementById("progFill");
+  const pctEl = document.getElementById("progPct");
+  const titleEl = document.getElementById("curStepTitle");
+  const bSt = document.getElementById("bStatus");
+  const bPh = document.getElementById("bPhase");
+  const bVe = document.getElementById("bVerify");
+  const stepsEl = document.getElementById("stepsList");
+  const checksEl = document.getElementById("checksList");
+  const outEl = document.getElementById("taskOut");
+
+  if (!task){
+    pctEl.textContent = "0%";
+    fill.style.width = "0%";
+    fill.className = "prog-fill";
+    return;
+  }
+
+  const pct = Math.max(0, Math.min(100, Number(task.progress_pct || 0)));
+  pctEl.textContent = pct + "%";
+  fill.style.width = pct + "%";
+  fill.className = "prog-fill" + (task.status === "failed" ? " fail" : (task.status === "cancelled" ? " cancel" : ""));
+  titleEl.textContent = task.current_step || task.prompt || "—";
+
+  bSt.textContent = "الحالة: " + statusArabic(task.status);
+  bSt.className = "badge " + (task.status || "");
+  bPh.textContent = "المرحلة: " + phaseArabic(task.phase);
+  bPh.className = "badge " + (task.phase || "");
+  bVe.textContent = "التحقق: " + verifyArabic(task.verification_status);
+  bVe.className = "badge " + (task.verification_status || "");
+
+  const steps = Array.isArray(task.steps) ? task.steps : [];
+  if (steps.length){
+    stepsEl.innerHTML = steps.map(s => {
+      const ico = s.status === "done" || s.status === "verified" ? "✅" : (s.status === "failed" ? "❌" : "⏳");
+      return `<li class="step"><span class="ico">${ico}</span><div><strong>${escapeHtml(s.title)}</strong> <span style="color:var(--acc)">(${s.pct}%)</span>${s.detail ? `<div class="meta">${escapeHtml(s.detail)}</div>` : ""}</div></li>`;
+    }).join("");
+  }
+
+  const checks = Array.isArray(task.verification_checks) ? task.verification_checks : [];
+  checksEl.innerHTML = checks.length
+    ? checks.map(c => `<div class="chk ${c.ok ? "ok" : "no"}">${c.ok ? "🛡️ ✓" : "⚠️ ✗"} <strong>${escapeHtml(c.name)}</strong>${c.detail ? " — " + escapeHtml(c.detail) : ""}</div>`).join("")
+    : `<div class="chk">لا توجد فحوصات تحقق مكتملة بعد.</div>`;
+
+  outEl.textContent = task.output_text || task.result_summary || ("جاري العمل على: " + (task.prompt || ""));
+
+  const histBox = document.getElementById("histBox");
+  if (Array.isArray(history) && history.length){
+    histBox.innerHTML = `<div style="font-size:12px;color:var(--mut);margin-bottom:4px">آخر المهام المنفّذة:</div>` +
+      history.slice(0, 5).map(h =>
+        `<div class="hist-item"><strong>${escapeHtml((h.prompt||"").slice(0,65))}</strong> — <span style="color:var(--acc)">${h.progress_pct||0}%</span> • ${statusArabic(h.status)} • ${verifyArabic(h.verification_status)}</div>`
+      ).join("");
+  }
+}
+
+function escapeHtml(s){
+  return String(s||"").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+async function checkHealthAndState(){
+  const pConn = document.getElementById("pConn");
+  try{
+    if (!SESSION_TOKEN){
+      const rh = await fetch(apiUrl("/api/health"), {cache:"no-store"});
+      if (rh.ok){
+        const dh = await rh.json();
+        pConn.textContent = "🟢 الجهاز متصل — أدخل رمز الاقتران للربط";
+        pConn.className = "pill ok";
+        if (dh.device) document.getElementById("pDevice").textContent = "الجهاز: " + dh.device;
+        onlineOk = true;
+      } else {
+        throw new Error("offline");
+      }
+      return;
+    }
+    const r = await fetch(apiUrl("/api/state"), {headers: hdrs(), cache:"no-store"});
+    if (r.status === 403){
+      pConn.textContent = "🔒 الجلسة غير مفعّلة — أعد الاقتران برمز جديد";
+      pConn.className = "pill warn";
+      document.getElementById("pairCard").classList.remove("hidden");
+      return;
+    }
+    if (!r.ok) throw new Error("http_" + r.status);
+    const d = await r.json();
+    onlineOk = true;
+    pConn.textContent = "🟢 متصل بالجهاز • جاهز للتنفيذ";
+    pConn.className = "pill ok";
+    if (d.device) document.getElementById("pDevice").textContent = "الجهاز: " + d.device;
+    if (d.mode && d.mode.mode) document.getElementById("modeSel").value = d.mode.mode;
+    document.getElementById("pRev").textContent = "rev #" + (d.state_rev || 1);
+    renderTask(d.active_task || d.last_task, d.history || []);
+  }catch(e){
+    onlineOk = false;
+    pConn.textContent = "🔴 الجهاز غير متصل الآن — إعادة محاولة تلقائية…";
+    pConn.className = "pill bad";
+  }
+}
+
+async function stopNow(){
+  try{
+    const r = await fetch(apiUrl("/api/stop"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({reason:"phone_stop_button"})});
+    const d = await r.json();
+    document.getElementById("cmdStatus").textContent = d.message || "🛑 تم الإيقاف فورًا.";
+    checkHealthAndState();
+  }catch(e){
+    document.getElementById("cmdStatus").textContent = "⚠️ تعذّر إرسال الإيقاف: الجهاز غير متصل.";
+  }
+}
+
+async function setMode(m){
+  try{
+    await fetch(apiUrl("/api/mode"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({mode:m})});
+    checkHealthAndState();
+  }catch(e){}
+}
+
+function renderAttachments(){
+  const box = document.getElementById("attList");
+  box.innerHTML = attachedFiles.map((f, idx) =>
+    `<div class="thumb"><span>📄 <strong>${escapeHtml(f.filename)}</strong> (${Math.max(1, Math.round(f.size_bytes/1024))} KB)</span><button class="danger" onclick="removeAtt(${idx})">✕</button></div>`
+  ).join("");
+}
+
+function removeAtt(idx){
+  attachedFiles.splice(idx, 1);
+  renderAttachments();
+}
+
+function arrayBufferToBase64(buf){
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk){
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(bin);
+}
+
+async function uploadFiles(fileList){
+  if (!fileList || !fileList.length) return;
+  const role = document.getElementById("attRole").value;
+  const stEl = document.getElementById("cmdStatus");
+  for (const f of fileList){
+    stEl.textContent = "⏳ جاري رفع وفحص " + f.name + "…";
+    try{
+      const buf = await f.arrayBuffer();
+      const b64 = arrayBufferToBase64(buf);
+      const r = await fetch(apiUrl("/api/upload"), {
+        method:"POST",
+        headers: hdrs({"Content-Type":"application/json"}),
+        body: JSON.stringify({filename: f.name, role, data_b64: b64})
+      });
+      const d = await r.json();
+      if (d.ok && d.attachment){
+        attachedFiles.push(d.attachment);
+        renderAttachments();
+        stEl.textContent = "✅ تم رفع «" + f.name + "» بنجاح — اكتب أمرك واضغط «نفّذ الآن».";
+      } else {
+        stEl.textContent = "⚠️ فشل رفع " + f.name + ": " + (d.error || "خطأ");
+      }
+    }catch(e){
+      stEl.textContent = "⚠️ تعذّر الرفع: " + e.message;
+    }
+  }
+  document.getElementById("fileInput").value = "";
+}
+
+async function sendCmd(action){
+  let text = document.getElementById("cmdBox").value.trim();
+  if (!text && attachedFiles.length){
+    text = "اقرأ الملف المرفوع ونفّذ المطلوب فيه خطوة بخطوة";
+  }
+  if (!text){
+    document.getElementById("cmdStatus").textContent = "⚠️ اكتب أمرًا أو ارفع ملفًا أولًا.";
+    return;
+  }
+  const reqId = "mob_" + Date.now() + "_" + Math.random().toString(16).slice(2,8);
+  const attIds = attachedFiles.map(a => a.id);
+  document.getElementById("cmdStatus").textContent = "⏳ جاري الإرسال إلى جهاز الكمبيوتر…";
+  try{
+    const r = await fetch(apiUrl("/api/command"), {
+      method:"POST",
+      headers: hdrs({"Content-Type":"application/json"}),
+      body: JSON.stringify({request_id: reqId, action, text, attachments: attIds})
+    });
+    const d = await r.json();
+    if (d.ok){
+      document.getElementById("cmdStatus").textContent = "✅ تم الاستلام (" + d.decision + ") — جاري التنفيذ والتحقق…";
+      attachedFiles = [];
+      renderAttachments();
+      if (d.reply_text) document.getElementById("taskOut").textContent = d.reply_text;
+      setTimeout(checkHealthAndState, 300);
+    } else {
+      document.getElementById("cmdStatus").textContent = "⚠️ " + (d.error || "تعذّر التنفيذ");
+    }
+  }catch(e){
+    document.getElementById("cmdStatus").textContent = "❌ تعذّر الاتصال بالجهاز.";
+  }
+}
+
+async function takePcSnapshot(){
+  try{
+    const r = await fetch(apiUrl("/api/screenshot"), {headers: hdrs(), cache:"no-store"});
+    const d = await r.json();
+    if (d.ok && d.data_b64){
+      const img = document.getElementById("pcShotImg");
+      img.src = "data:" + (d.mime || "image/jpeg") + ";base64," + d.data_b64;
+      img.style.display = "block";
+    } else {
+      document.getElementById("cmdStatus").textContent = "⚠️ " + (d.error || "لا توجد لقطة متاحة");
+    }
+  }catch(e){}
+}
+
+async function startBrowserShare(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia){
+    document.getElementById("cmdStatus").textContent = "مشاركة التاب متاحة من متصفح الكمبيوتر (الهاتف يستخدم رفع الملفات ولقطة شاشة الكمبيوتر).";
+    return;
+  }
+  try{
+    const stream = await navigator.mediaDevices.getDisplayMedia({video:{frameRate:{ideal:6,max:10}}, audio:false});
+    document.getElementById("cmdStatus").textContent = "✓ تم بدء مشاركة التاب محليًا.";
+    stream.getVideoTracks()[0].onended = () => { document.getElementById("cmdStatus").textContent = "تم إيقاف مشاركة التاب."; };
+  }catch(e){}
+}
+
+async function disconnectSession(){
+  try{
+    await fetch(apiUrl("/api/revoke"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body:"{}"});
+  }catch(e){}
+  SESSION_TOKEN = "";
+  try{ localStorage.removeItem("amrai_session_token"); }catch(e){}
+  document.getElementById("pairCard").classList.remove("hidden");
+  document.getElementById("pConn").textContent = "🔌 تم فصل الجلسة وإبطال الصلاحية";
+  document.getElementById("pConn").className = "pill warn";
+}
+
+// Drag & Drop support
+const dz = document.getElementById("dropZone");
+dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("over"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("over"));
+dz.addEventListener("drop", (e) => {
+  e.preventDefault(); dz.classList.remove("over");
+  if (e.dataTransfer && e.dataTransfer.files) uploadFiles(e.dataTransfer.files);
+});
+
+initPortal();
+</script>
+</body>
+</html>
