@@ -1,8 +1,8 @@
 {
-  "endpoint": "https://3247cbfac5b221.app.lhr.life",
+  "endpoint": "https://426e21ce6e5359.app.lhr.life",
   "device": "LAPTOP-77KRREEM",
   "build_id": "AmrAI-13-v32-20261227",
-  "updated_utc": "2026-12-28T00:10:52Z",
+  "updated_utc": "2026-12-28T00:12:58Z",
   "online": true,
   "note": "Public tunnel endpoint only. Pairing code and revocable session token are required to control PC."
 }
