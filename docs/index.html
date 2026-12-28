@@ -338,6 +338,7 @@
     <button class="sheet-btn" onclick="openMediaStudio()">🎬 استوديو الصور والفيديو والصوت المصري (Edge TTS + FFmpeg)</button>
     <button class="sheet-btn" onclick="openCodeForge()">💻 محرر الأكواد الذاتي (Code Forge IDE + فحص 6 بوابات + ريستارت)</button>
     <button class="sheet-btn" onclick="openLibsAndCoherence()">📦 مكتبات GitHub (FFmpeg/Whisper/EdgeTTS) + فحص الترابط + Reference</button>
+    <button class="sheet-btn" onclick="openMcpHub()">🔌 مركز أدوات MCP (الـ 12 أداة + Awesome MCP Servers)</button>
     <button class="sheet-btn" onclick="pickFile('execution_instructions', '*/*')">📄 رفع ملفات (PDF / Word / Excel / نصوص / كود)</button>
     <button class="sheet-btn" onclick="pickFile('reference_image', 'image/*')">🖼️ إرسال صورة (للرسم أو التحليل)</button>
     <button class="sheet-btn" onclick="requestLiveScreenshot()">📸 التقاط صورة حية لشاشة الكمبيوتر الآن</button>
@@ -365,6 +366,42 @@
     <!-- Morphing Mic / Send Button -->
     <button class="action-btn" id="mainActionBtn" title="تسجيل ريكورد أو إرسال" onclick="onMainActionClick()">🎙️</button>
   </footer>
+</div>
+
+<!-- MCP Hub (All 12 Integrated MCP Servers + Awesome MCP Search) Modal -->
+<div class="modal-bg hidden" id="mcpModal" onclick="if(event.target===this)closeMcpHub()">
+  <div class="modal" style="max-width:640px">
+    <div class="m-hdr">
+      <h2>🔌 مركز أدوات MCP (12 أداة + Awesome MCP)</h2>
+      <button class="icon-btn" onclick="closeMcpHub()">✕</button>
+    </div>
+    <div style="font-size:12px;color:#cbd5e1;margin-bottom:8px" id="mcpSummaryHdr">جاري تحميل حالة خوادم MCP…</div>
+    <div class="sec-box">
+      <h4>🔍 بحث في مكتبة Awesome MCP Servers (آلاف الخوادم)</h4>
+      <div class="f-stack">
+        <input type="text" id="mcpAwesomeIn" placeholder="ابحث عن أي خادم MCP (مثل: notion, postgres, slack, youtube, browser…)" dir="ltr">
+        <button onclick="searchAwesomeMcpNow()">🔍 بحث في Awesome MCP</button>
+        <div id="mcpAwesomeRes" class="note-msg" style="white-space:pre-wrap"></div>
+      </div>
+    </div>
+    <div class="sec-box">
+      <h4>🔑 إضافة مفتاح API لخادم MCP (يُشفّر محليًا ويُزامَن مع Antigravity)</h4>
+      <div class="f-stack">
+        <select id="mcpKeyVarSel">
+          <option value="FIGMA_API_KEY">FIGMA_API_KEY — Figma Context MCP</option>
+          <option value="GITHUB_PERSONAL_ACCESS_TOKEN">GITHUB_PERSONAL_ACCESS_TOKEN — GitHub MCP</option>
+          <option value="FIRECRAWL_API_KEY">FIRECRAWL_API_KEY — Firecrawl MCP</option>
+          <option value="EXA_API_KEY">EXA_API_KEY — Exa MCP</option>
+          <option value="TAVILY_API_KEY">TAVILY_API_KEY — Tavily MCP</option>
+          <option value="APIFY_TOKEN">APIFY_TOKEN — Apify MCP</option>
+        </select>
+        <input type="password" id="mcpKeyValIn" placeholder="الصق المفتاح هنا (مشفّر DPAPI على جهازك فقط)" dir="ltr">
+        <button class="sec" onclick="saveMcpKeyNow()">💾 حفظ وتفعيل في AmrAI + Antigravity</button>
+        <div id="mcpKeyMsg" class="note-msg"></div>
+      </div>
+    </div>
+    <div id="mcpServersList" class="f-stack"></div>
+  </div>
 </div>
 
 <!-- Libraries Hub (GitHub/PyPI), Reference Vault & Quick System Coherence Modal -->
@@ -913,6 +950,116 @@ function onInputKey(e){
 
 function togglePlusSheet(){ document.getElementById("plusSheet").classList.toggle("hidden"); }
 function closePlusSheet(){ document.getElementById("plusSheet").classList.add("hidden"); }
+
+async function openMcpHub(){
+  closePlusSheet();
+  document.getElementById("mcpModal").classList.remove("hidden");
+  await refreshMcpList();
+}
+function closeMcpHub(){ document.getElementById("mcpModal").classList.add("hidden"); }
+
+async function refreshMcpList(){
+  const hdr = document.getElementById("mcpSummaryHdr");
+  const box = document.getElementById("mcpServersList");
+  hdr.textContent = "⏳ جاري فحص الـ 12 أداة MCP…";
+  try{
+    const r = await fetchT(apiUrl("/api/mcp/list"), {headers: hdrs(), cache:"no-store"}, 10000);
+    if (!r.ok){ hdr.textContent = "⚠️ أعد تشغيل AmrAI على الكمبيوتر لتفعيل مركز MCP الجديد."; return; }
+    const d = await r.json();
+    hdr.textContent = `✅ إجمالي الأدوات المدمجة: ${d.total} • جاهزة فورًا: ${d.ready_count} • تحتاج مفتاح API: ${d.needs_key_count} • Node/npx: ${d.runtime && d.runtime.npx ? "جاهز ✓" : "غير مثبت"}`;
+    box.innerHTML = (d.servers || []).map(s => {
+      const stBadge = s.ready
+        ? `<span style="color:#6ee7b7;font-weight:700">✅ جاهز فورًا</span>`
+        : `<span style="color:#fde68a">🔑 يحتاج ${esc((s.missing_env||[]).join(", "))}</span>`;
+      const actionBtn = s.kind === "mcp_stdio"
+        ? `<button class="sec" id="mcpbtn_${esc(s.id)}" onclick="inspectMcpNow('${esc(s.id)}')">🧪 فحص واكتشاف الأدوات (JSON-RPC حي)</button>`
+        : (s.id === "supergateway"
+          ? `<button class="sec" onclick="launchSupergatewayNow()">🌐 تشغيل Supergateway (HTTP لـ n8n)</button>`
+          : (s.id === "mcp-inspector"
+            ? `<button class="sec" onclick="launchInspectorNow()">🔬 تشغيل MCP Inspector</button>`
+            : ""));
+      const discTxt = s.discovered_count ? `تم اكتشاف ${s.discovered_count} أداة` : "";
+      return `<div class="sec-box" style="margin-bottom:0">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap">
+          <strong style="color:#5eead4;font-size:13.5px">🔌 ${esc(s.name)}</strong>
+          <span style="font-size:11.5px">${stBadge}</span>
+        </div>
+        <div style="font-size:12px;color:#cbd5e1;margin:4px 0">${esc(s.description_ar)}</div>
+        <div style="font-size:11px;color:var(--wa-mut);margin-bottom:6px">${esc(s.github)} ${discTxt ? "• " + esc(discTxt) : ""}</div>
+        ${actionBtn}
+        <div class="note-msg" id="mcpres_${esc(s.id)}" style="white-space:pre-wrap"></div>
+      </div>`;
+    }).join("");
+  }catch(e){ hdr.textContent = "❌ تعذّر تحميل مركز MCP."; }
+}
+
+async function inspectMcpNow(sid){
+  const btn = document.getElementById("mcpbtn_" + sid);
+  const out = document.getElementById("mcpres_" + sid);
+  if (btn) btn.disabled = true;
+  if (out) out.textContent = "⏳ جاري تشغيل خادم MCP ومصافحة JSON-RPC واكتشاف أدواته…";
+  try{
+    const r = await fetchT(apiUrl("/api/mcp/inspect"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({server_id: sid})
+    }, 38000);
+    const d = await r.json();
+    if (d.ok){
+      const names = (d.tools || []).slice(0, 10).map(t => t.name).join("، ");
+      out.textContent = `✅ متصل بنجاح (${d.tools_count||0} أداة في ${d.latency_ms}ms)!\nالأدوات: ${names}`;
+    } else {
+      out.textContent = "❌ " + (d.error || "فشل الفحص");
+    }
+  }catch(e){ if (out) out.textContent = "❌ انتهت المهلة أو تعذّر الاتصال."; }
+  finally{ if (btn) btn.disabled = false; }
+}
+
+async function saveMcpKeyNow(){
+  const env_var = document.getElementById("mcpKeyVarSel").value;
+  const value = document.getElementById("mcpKeyValIn").value.trim();
+  const msg = document.getElementById("mcpKeyMsg");
+  if (!value){ msg.textContent = "⚠️ الصق المفتاح أولًا."; return; }
+  msg.textContent = "⏳ جاري التشفير والحفظ والمزامنة…";
+  try{
+    const r = await fetchT(apiUrl("/api/mcp/key"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({env_var, value, sync_antigravity: true})
+    }, 12000);
+    const d = await r.json();
+    msg.textContent = d.ok ? d.message : ("❌ " + (d.error || "فشل"));
+    if (d.ok){ document.getElementById("mcpKeyValIn").value = ""; await refreshMcpList(); }
+  }catch(e){ msg.textContent = "❌ تعذّر الحفظ."; }
+}
+
+async function searchAwesomeMcpNow(){
+  const q = document.getElementById("mcpAwesomeIn").value.trim();
+  const out = document.getElementById("mcpAwesomeRes");
+  out.textContent = "🔍 جاري البحث في آلاف خوادم Awesome MCP…";
+  try{
+    const r = await fetchT(apiUrl("/api/mcp/search_awesome"), {
+      method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({query: q, limit: 8})
+    }, 18000);
+    const d = await r.json();
+    const lines = (d.results || []).map(x => `• ${x.name}: ${x.description}\n  ${x.url}`);
+    out.textContent = lines.length ? `(${d.total_indexed||0} خادم مفهرس)\n` + lines.join("\n") : "لا توجد نتائج مطابقة.";
+  }catch(e){ out.textContent = "❌ تعذّر البحث."; }
+}
+
+async function launchSupergatewayNow(){
+  try{
+    const r = await fetchT(apiUrl("/api/mcp/supergateway"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({server_id:"context7", port:8790})}, 12000);
+    const d = await r.json();
+    const el = document.getElementById("mcpres_supergateway");
+    if (el) el.textContent = d.message || d.error || "";
+  }catch(e){}
+}
+
+async function launchInspectorNow(){
+  try{
+    const r = await fetchT(apiUrl("/api/mcp/inspector"), {method:"POST", headers: hdrs({"Content-Type":"application/json"}), body: JSON.stringify({server_id:"context7"})}, 12000);
+    const d = await r.json();
+    const el = document.getElementById("mcpres_mcp-inspector");
+    if (el) el.textContent = d.message || d.error || "";
+  }catch(e){}
+}
 
 async function openLibsAndCoherence(){
   closePlusSheet();
